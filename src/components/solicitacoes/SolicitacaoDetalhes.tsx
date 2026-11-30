@@ -117,26 +117,29 @@ export function SolicitacaoDetalhes({
   const handleAssumir = async () => {
     setActionLoading(true);
     try {
-      const { error } = await supabase
-        .from('solicitacoes')
-        .update({
-          responsavel_id: profile.id,
-          status: solicitacao.status === 'Nova' ? 'Aguardando Triagem' : solicitacao.status,
-        })
-        .eq('id', solicitacao.id);
-
-      if (error) throw error;
+      const res = await fetch('/api/solicitacoes/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'assumir',
+          solicitacaoId: solicitacao.id,
+          responsavelId: profile.id,
+          currentStatus: solicitacao.status,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao assumir solicitação');
 
       toast.success('Você assumiu esta solicitação com sucesso.');
-      router.refresh();
       setSolicitacao((prev) => ({
         ...prev,
         responsavel_id: profile.id,
         responsavel: profile,
         status: prev.status === 'Nova' ? 'Aguardando Triagem' : prev.status,
       }));
-    } catch {
-      toast.error('Erro ao assumir solicitação.');
+      router.refresh();
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao assumir solicitação.');
     } finally {
       setActionLoading(false);
     }
@@ -147,12 +150,17 @@ export function SolicitacaoDetalhes({
     if (!novoResponsavelId) return;
     setActionLoading(true);
     try {
-      const { error } = await supabase
-        .from('solicitacoes')
-        .update({ responsavel_id: novoResponsavelId })
-        .eq('id', solicitacao.id);
-
-      if (error) throw error;
+      const res = await fetch('/api/solicitacoes/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'atribuir',
+          solicitacaoId: solicitacao.id,
+          responsavelId: novoResponsavelId,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao reatribuir solicitação');
 
       const resp = analistas.find((a) => a.id === novoResponsavelId);
       toast.success('Responsável atualizado com sucesso.');
@@ -163,8 +171,8 @@ export function SolicitacaoDetalhes({
       }));
       setModalAtribuirOpen(false);
       router.refresh();
-    } catch {
-      toast.error('Erro ao reatribuir solicitação.');
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao reatribuir solicitação.');
     } finally {
       setActionLoading(false);
     }
@@ -174,19 +182,24 @@ export function SolicitacaoDetalhes({
   const handleAlterarStatus = async () => {
     setActionLoading(true);
     try {
-      const { error } = await supabase
-        .from('solicitacoes')
-        .update({ status: novoStatus })
-        .eq('id', solicitacao.id);
-
-      if (error) throw error;
+      const res = await fetch('/api/solicitacoes/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'alterar_status',
+          solicitacaoId: solicitacao.id,
+          novoStatus,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao alterar status');
 
       toast.success(`Status atualizado para ${novoStatus}.`);
       setSolicitacao((prev) => ({ ...prev, status: novoStatus }));
       setModalStatusOpen(false);
       router.refresh();
-    } catch {
-      toast.error('Erro ao alterar status.');
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao alterar status.');
     } finally {
       setActionLoading(false);
     }
@@ -201,16 +214,17 @@ export function SolicitacaoDetalhes({
 
     setActionLoading(true);
     try {
-      const { error } = await supabase
-        .from('solicitacoes')
-        .update({
-          status: 'Concluída',
+      const res = await fetch('/api/solicitacoes/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'concluir',
+          solicitacaoId: solicitacao.id,
           solucao: solucaoTexto.trim(),
-          concluido_em: new Date().toISOString(),
-        })
-        .eq('id', solicitacao.id);
-
-      if (error) throw error;
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao concluir solicitação');
 
       toast.success('Solicitação concluída com sucesso!');
       setSolicitacao((prev) => ({
@@ -221,8 +235,8 @@ export function SolicitacaoDetalhes({
       }));
       setModalConcluirOpen(false);
       router.refresh();
-    } catch {
-      toast.error('Erro ao concluir solicitação.');
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao concluir solicitação.');
     } finally {
       setActionLoading(false);
     }
@@ -237,16 +251,17 @@ export function SolicitacaoDetalhes({
 
     setActionLoading(true);
     try {
-      const { error } = await supabase
-        .from('solicitacoes')
-        .update({
-          status: 'Cancelada',
-          motivo_cancelamento: motivoCancelamento.trim(),
-          cancelado_em: new Date().toISOString(),
-        })
-        .eq('id', solicitacao.id);
-
-      if (error) throw error;
+      const res = await fetch('/api/solicitacoes/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'cancelar',
+          solicitacaoId: solicitacao.id,
+          motivo: motivoCancelamento.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao cancelar solicitação');
 
       toast.success('Solicitação cancelada com sucesso.');
       setSolicitacao((prev) => ({
@@ -257,8 +272,8 @@ export function SolicitacaoDetalhes({
       }));
       setModalCancelarOpen(false);
       router.refresh();
-    } catch {
-      toast.error('Erro ao cancelar solicitação.');
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao cancelar solicitação.');
     } finally {
       setActionLoading(false);
     }
@@ -268,16 +283,16 @@ export function SolicitacaoDetalhes({
   const handleReabrir = async () => {
     setActionLoading(true);
     try {
-      const { error } = await supabase
-        .from('solicitacoes')
-        .update({
-          status: 'Em Análise',
-          concluido_em: null,
-          cancelado_em: null,
-        })
-        .eq('id', solicitacao.id);
-
-      if (error) throw error;
+      const res = await fetch('/api/solicitacoes/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reabrir',
+          solicitacaoId: solicitacao.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao reabrir solicitação');
 
       toast.success('Solicitação reaberta com sucesso.');
       setSolicitacao((prev) => ({
@@ -287,8 +302,8 @@ export function SolicitacaoDetalhes({
         cancelado_em: null,
       }));
       router.refresh();
-    } catch {
-      toast.error('Erro ao reabrir solicitação.');
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao reabrir solicitação.');
     } finally {
       setActionLoading(false);
     }
@@ -301,25 +316,26 @@ export function SolicitacaoDetalhes({
 
     setEnviandoComentario(true);
     try {
-      const { data, error } = await supabase
-        .from('comentarios')
-        .insert({
-          solicitacao_id: solicitacao.id,
-          usuario_id: profile.id,
+      const res = await fetch('/api/solicitacoes/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'comentario',
+          solicitacaoId: solicitacao.id,
+          usuarioId: profile.id,
           comentario: novoComentario.trim(),
           interno: isStaff ? isComentarioInterno : false,
-        })
-        .select('*, usuario:profiles(*)')
-        .single();
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao registrar comentário');
 
-      if (error) throw error;
-
-      setComentarios((prev) => [...prev, data as Comentario]);
+      setComentarios((prev) => [...prev, json.data as Comentario]);
       setNovoComentario('');
       toast.success('Comentário registrado com sucesso.');
       router.refresh();
-    } catch {
-      toast.error('Erro ao registrar comentário.');
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao registrar comentário.');
     } finally {
       setEnviandoComentario(false);
     }
@@ -337,36 +353,23 @@ export function SolicitacaoDetalhes({
 
     setUploadingAnexo(true);
     try {
-      const uniqueId = crypto.randomUUID();
-      const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const storagePath = `solicitacoes/${solicitacao.id}/${uniqueId}-${cleanFileName}`;
+      const fd = new FormData();
+      fd.append('solicitacaoId', solicitacao.id);
+      fd.append('usuarioId', profile.id);
+      fd.append('file', file);
 
-      const { error: uploadError } = await supabase.storage
-        .from('solicitacoes-anexos')
-        .upload(storagePath, file);
+      const res = await fetch('/api/solicitacoes/anexo', {
+        method: 'POST',
+        body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Erro ao enviar anexo');
 
-      if (uploadError) throw uploadError;
-
-      const { data: novoAnexo, error: dbError } = await supabase
-        .from('anexos')
-        .insert({
-          solicitacao_id: solicitacao.id,
-          usuario_id: profile.id,
-          nome_arquivo: file.name,
-          caminho_arquivo: storagePath,
-          tipo_arquivo: file.type || 'application/octet-stream',
-          tamanho_bytes: file.size,
-        })
-        .select('*, usuario:profiles(*)')
-        .single();
-
-      if (dbError) throw dbError;
-
-      setAnexos((prev) => [...prev, novoAnexo as Anexo]);
+      setAnexos((prev) => [...prev, json.anexo as Anexo]);
       toast.success('Anexo incluído com sucesso.');
       router.refresh();
-    } catch {
-      toast.error('Erro ao enviar anexo.');
+    } catch (err: any) {
+      toast.error(err.message || 'Erro ao enviar anexo.');
     } finally {
       setUploadingAnexo(false);
     }
