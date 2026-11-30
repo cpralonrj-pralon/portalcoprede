@@ -183,73 +183,45 @@ export function NovaSolicitacaoForm({
   const onSubmit = async (data: SolicitacaoFormValues) => {
     setSubmitting(true);
     try {
-      // 1. Inserir a solicitação no Supabase (o trigger gera o protocolo seguro automaticamente)
-      const { data: novaSolicitacao, error: insertError } = await supabase
-        .from('solicitacoes')
-        .insert({
-          solicitante_id: profile.id,
-          cidade_id: data.cidade_id,
-          node: data.node,
-          metragem: data.metragem,
-          tipo_problema_id: data.tipo_problema_id,
-          problema_outro: isOutroProblema ? data.problema_outro : null,
-          rota_id: data.rota_id,
-          impacto: data.impacto,
-          prioridade: data.prioridade,
-          clientes_impactados: data.impacto === 'Com Impacto' ? data.clientes_impactados : 0,
-          descricao:
-            data.prioridade === 'Crítica' && data.impacto === 'Sem Impacto' && data.justificativa_critica
-              ? `${data.descricao}\n\n[JUSTIFICATIVA PRIORIDADE CRÍTICA]: ${data.justificativa_critica}`
-              : data.descricao,
-          contato: data.contato || null,
-          prazo_necessario: data.prazo_necessario ? new Date(data.prazo_necessario).toISOString() : null,
-          status: 'Nova',
-        })
-        .select('*')
-        .single();
+      const fd = new FormData();
+      fd.append('solicitante_id', profile.id);
+      fd.append('cidade_id', data.cidade_id);
+      fd.append('node', data.node);
+      fd.append('metragem', String(data.metragem));
+      fd.append('tipo_problema_id', data.tipo_problema_id);
+      if (isOutroProblema && data.problema_outro) {
+        fd.append('problema_outro', data.problema_outro);
+      }
+      fd.append('rota_id', data.rota_id);
+      fd.append('impacto', data.impacto);
+      fd.append('prioridade', data.prioridade);
+      fd.append('clientes_impactados', String(data.impacto === 'Com Impacto' ? data.clientes_impactados : 0));
 
-      if (insertError || !novaSolicitacao) {
-        throw new Error(insertError?.message || 'Erro ao registrar solicitação no banco.');
+      const finalDesc =
+        data.prioridade === 'Crítica' && data.impacto === 'Sem Impacto' && data.justificativa_critica
+          ? `${data.descricao}\n\n[JUSTIFICATIVA PRIORIDADE CRÍTICA]: ${data.justificativa_critica}`
+          : data.descricao;
+      fd.append('descricao', finalDesc);
+
+      if (data.contato) fd.append('contato', data.contato);
+      if (data.prazo_necessario) fd.append('prazo_necessario', data.prazo_necessario);
+
+      for (const file of files) {
+        fd.append('files', file);
       }
 
-      // 2. Upload seguro de anexos (se houver)
-      if (files.length > 0) {
-        for (const file of files) {
-          const fileExt = file.name.split('.').pop();
-          const uniqueId = crypto.randomUUID();
-          const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-          const storagePath = `solicitacoes/${novaSolicitacao.id}/${uniqueId}-${cleanFileName}`;
-
-          const { error: uploadError } = await supabase.storage
-            .from('solicitacoes-anexos')
-            .upload(storagePath, file, {
-              cacheControl: '3600',
-              upsert: false,
-            });
-
-          if (!uploadError) {
-            await supabase.from('anexos').insert({
-              solicitacao_id: novaSolicitacao.id,
-              usuario_id: profile.id,
-              nome_arquivo: file.name,
-              caminho_arquivo: storagePath,
-              tipo_arquivo: file.type || fileExt || 'application/octet-stream',
-              tamanho_bytes: file.size,
-            });
-          } else {
-            console.error('Erro ao subir anexo:', uploadError);
-          }
-        }
-      }
-
-      // 3. Criar notificação para equipe operacional
-      await supabase.from('notificacoes').insert({
-        usuario_id: profile.id,
-        solicitacao_id: novaSolicitacao.id,
-        titulo: `Solicitação ${novaSolicitacao.protocolo} Criada`,
-        mensagem: `Sua solicitação no Node ${novaSolicitacao.node} foi aberta com prioridade ${novaSolicitacao.prioridade}.`,
-        link: `/portal/solicitacoes/${novaSolicitacao.id}`,
+      const res = await fetch('/api/solicitacoes/nova', {
+        method: 'POST',
+        body: fd,
       });
+
+      const resJson = await res.json();
+
+      if (!res.ok || !resJson.solicitacao) {
+        throw new Error(resJson.error || 'Erro ao registrar solicitação');
+      }
+
+      const novaSolicitacao = resJson.solicitacao;
 
       toast.success(
         `Solicitação ${novaSolicitacao.protocolo} cadastrada com sucesso!`,
@@ -259,9 +231,9 @@ export function NovaSolicitacaoForm({
       // Redireciona diretamente para a página de detalhes da solicitação
       router.push(`/portal/solicitacoes/${novaSolicitacao.id}`);
       router.refresh();
-    } catch (err: unknown) {
+    } catch (err: any) {
       console.error(err);
-      toast.error('Erro ao cadastrar solicitação. Verifique os campos.');
+      toast.error(err.message || 'Erro ao cadastrar solicitação.');
     } finally {
       setSubmitting(false);
     }

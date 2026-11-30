@@ -283,7 +283,7 @@ BEGIN
     NEW.updated_at = timezone('America/Sao_Paulo'::text, now());
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 DROP TRIGGER IF EXISTS trg_cidades_updated_at ON public.cidades;
 CREATE TRIGGER trg_cidades_updated_at BEFORE UPDATE ON public.cidades FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
@@ -340,7 +340,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 DROP TRIGGER IF EXISTS trg_solicitacoes_before_insert ON public.solicitacoes;
 CREATE TRIGGER trg_solicitacoes_before_insert
@@ -377,7 +377,7 @@ BEGIN
     );
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 DROP TRIGGER IF EXISTS trg_solicitacoes_after_insert ON public.solicitacoes;
 CREATE TRIGGER trg_solicitacoes_after_insert
@@ -461,7 +461,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 DROP TRIGGER IF EXISTS trg_solicitacoes_after_update ON public.solicitacoes;
 CREATE TRIGGER trg_solicitacoes_after_update
@@ -771,6 +771,11 @@ CREATE POLICY "historico_select_policy" ON public.historico_solicitacoes
             )
         )
     );
+
+DROP POLICY IF EXISTS "historico_insert_policy" ON public.historico_solicitacoes;
+CREATE POLICY "historico_insert_policy" ON public.historico_solicitacoes
+    FOR INSERT TO authenticated
+    WITH CHECK (true);
 
 -- POLICIES: NOTIFICACOES
 DROP POLICY IF EXISTS "notificacoes_select_policy" ON public.notificacoes;
