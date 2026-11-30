@@ -3,22 +3,22 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
 import { toast } from 'sonner';
-import { Radio, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Radio, ArrowLeft, Building2, MapPin } from 'lucide-react';
 import { Cidade } from '@/types/database';
 
 export default function CadastroPage() {
   const router = useRouter();
-  const supabase = createClient();
 
   const [cidades, setCidades] = useState<Cidade[]>([]);
+  const [loadingCidades, setLoadingCidades] = useState(true);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [digitarCidadeManual, setDigitarCidadeManual] = useState(false);
 
   const [formData, setFormData] = useState({
     nome_completo: '',
@@ -27,6 +27,8 @@ export default function CadastroPage() {
     area: '',
     regional: 'Sudeste',
     cidade_id: '',
+    nova_cidade_nome: '',
+    nova_cidade_uf: 'SP',
     telefone: '',
     senha: '',
     confirmar_senha: '',
@@ -35,21 +37,21 @@ export default function CadastroPage() {
 
   useEffect(() => {
     async function loadCidades() {
-      const { data, error } = await supabase
-        .from('cidades')
-        .select('*')
-        .eq('ativo', true)
-        .order('nome');
-
-      if (!error && data) {
-        setCidades(data);
-        if (data.length > 0) {
-          setFormData((prev) => ({ ...prev, cidade_id: data[0].id }));
+      try {
+        const res = await fetch('/api/cidades');
+        const json = await res.json();
+        if (json.cidades && json.cidades.length > 0) {
+          setCidades(json.cidades);
+          setFormData((prev) => ({ ...prev, cidade_id: json.cidades[0].id }));
         }
+      } catch (err) {
+        console.error('Erro ao carregar cidades:', err);
+      } finally {
+        setLoadingCidades(false);
       }
     }
     loadCidades();
-  }, [supabase]);
+  }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
@@ -61,11 +63,31 @@ export default function CadastroPage() {
     }
   };
 
+  const handleCidadeSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value;
+    if (val === 'OUTRA') {
+      setDigitarCidadeManual(true);
+      setFormData((prev) => ({ ...prev, cidade_id: '' }));
+    } else {
+      setDigitarCidadeManual(false);
+      setFormData((prev) => ({ ...prev, cidade_id: val }));
+    }
+  };
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
 
-    // Validações
+    if (digitarCidadeManual && !formData.nova_cidade_nome.trim()) {
+      setErrorMessage('Por favor, digite o nome da cidade.');
+      return;
+    }
+
+    if (!digitarCidadeManual && !formData.cidade_id) {
+      setErrorMessage('Selecione ou digite sua cidade.');
+      return;
+    }
+
     if (formData.senha.length < 6) {
       setErrorMessage('A senha deve conter no mínimo 6 caracteres.');
       return;
@@ -84,49 +106,33 @@ export default function CadastroPage() {
     setLoading(true);
 
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: formData.email,
-        password: formData.senha,
-        options: {
-          data: {
-            nome_completo: formData.nome_completo,
-            matricula: formData.matricula,
-            area: formData.area,
-            regional: formData.regional,
-            cidade_id: formData.cidade_id,
-            telefone: formData.telefone,
-          },
-        },
-      });
-
-      if (error) {
-        if (error.message.includes('User already registered')) {
-          setErrorMessage('Este e-mail já possui cadastro no sistema.');
-        } else {
-          setErrorMessage(error.message || 'Erro ao realizar cadastro.');
-        }
-        setLoading(false);
-        return;
-      }
-
-      if (data.user) {
-        // Assegurar a criação do profile com status 'pendente'
-        await supabase.from('profiles').upsert({
-          id: data.user.id,
+      const res = await fetch('/api/auth/cadastro', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           nome_completo: formData.nome_completo,
           email: formData.email,
           matricula: formData.matricula,
           area: formData.area,
           regional: formData.regional,
-          cidade_id: formData.cidade_id || null,
+          cidade_id: digitarCidadeManual ? null : formData.cidade_id,
+          nova_cidade_nome: digitarCidadeManual ? formData.nova_cidade_nome : null,
+          nova_cidade_uf: digitarCidadeManual ? formData.nova_cidade_uf : null,
           telefone: formData.telefone,
-          perfil: 'solicitante',
-          status: 'pendente',
-        });
+          senha: formData.senha,
+        }),
+      });
 
-        toast.success('Cadastro enviado com sucesso! Aguarde aprovação.');
-        router.push('/aguardando-aprovacao');
+      const data = await res.json();
+
+      if (!res.ok) {
+        setErrorMessage(data.error || 'Erro ao realizar cadastro.');
+        setLoading(false);
+        return;
       }
+
+      toast.success('Cadastro enviado com sucesso! Aguarde aprovação.');
+      router.push('/aguardando-aprovacao');
     } catch (err: unknown) {
       console.error(err);
       setErrorMessage('Ocorreu um erro inesperado ao conectar ao banco de dados.');
@@ -135,10 +141,17 @@ export default function CadastroPage() {
     }
   };
 
+  const selectOptions = [
+    ...cidades.map((c) => ({
+      value: c.id,
+      label: `${c.nome} - ${c.uf}`,
+    })),
+    { value: 'OUTRA', label: '+ Digitar outra cidade...' },
+  ];
+
   return (
     <div className="min-h-screen bg-[#F4F6F9] py-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-2xl mx-auto">
-        {/* Cabeçalho */}
         <div className="text-center mb-6">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#E2231A] text-white mb-2 shadow-sm">
             <Radio className="w-6 h-6" />
@@ -154,7 +167,7 @@ export default function CadastroPage() {
             <div>
               <CardTitle className="text-lg">Dados do Colaborador</CardTitle>
               <CardDescription>
-                Preencha os campos abaixo com suas credenciais corporativas. Seu acesso será submetido à triagem e aprovação do administrador.
+                Preencha os campos abaixo com suas credenciais corporativas. Seu acesso será submetido à aprovação do administrador.
               </CardDescription>
             </div>
           </CardHeader>
@@ -221,17 +234,78 @@ export default function CadastroPage() {
                 ]}
               />
 
-              <Select
-                label="Cidade"
-                name="cidade_id"
-                required
-                value={formData.cidade_id}
-                onChange={handleChange}
-                options={cidades.map((c) => ({
-                  value: c.id,
-                  label: `${c.nome} - ${c.uf}`,
-                }))}
-              />
+              {/* Campo Cidade - Dropdown com opção de digitar cidade */}
+              <div className="sm:col-span-2 space-y-2">
+                {!digitarCidadeManual ? (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-sm font-medium text-gray-700">
+                        Cidade <span className="text-[#E2231A]">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setDigitarCidadeManual(true)}
+                        className="text-xs text-[#E2231A] hover:underline font-semibold"
+                      >
+                        Digitar nome da cidade
+                      </button>
+                    </div>
+                    <Select
+                      name="cidade_id"
+                      required
+                      value={formData.cidade_id}
+                      onChange={handleCidadeSelectChange}
+                      options={selectOptions}
+                      placeholder={loadingCidades ? 'Carregando cidades...' : 'Selecione uma cidade'}
+                    />
+                  </div>
+                ) : (
+                  <div className="p-3 bg-gray-50 rounded-md border border-gray-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#E2231A]" />
+                        Digitar Cidade Manualmente
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDigitarCidadeManual(false)}
+                        className="text-xs text-[#E2231A] hover:underline font-semibold"
+                      >
+                        Voltar para lista
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-2">
+                      <div className="col-span-3">
+                        <Input
+                          label="Nome da Cidade"
+                          name="nova_cidade_nome"
+                          required
+                          placeholder="Ex: Campinas ou São Carlos"
+                          value={formData.nova_cidade_nome}
+                          onChange={handleChange}
+                        />
+                      </div>
+                      <div>
+                        <Input
+                          label="UF"
+                          name="nova_cidade_uf"
+                          required
+                          maxLength={2}
+                          placeholder="SP"
+                          value={formData.nova_cidade_uf}
+                          onChange={(e) =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              nova_cidade_uf: e.target.value.toUpperCase(),
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <Input
                 label="Telefone / Contato Teams"
@@ -242,25 +316,27 @@ export default function CadastroPage() {
                 onChange={handleChange}
               />
 
-              <Input
-                label="Senha"
-                name="senha"
-                type="password"
-                required
-                placeholder="Mínimo 6 caracteres"
-                value={formData.senha}
-                onChange={handleChange}
-              />
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Senha"
+                  name="senha"
+                  type="password"
+                  required
+                  placeholder="Mínimo 6 caracteres"
+                  value={formData.senha}
+                  onChange={handleChange}
+                />
 
-              <Input
-                label="Confirmação da senha"
-                name="confirmar_senha"
-                type="password"
-                required
-                placeholder="Repita a senha"
-                value={formData.confirmar_senha}
-                onChange={handleChange}
-              />
+                <Input
+                  label="Confirmação da senha"
+                  name="confirmar_senha"
+                  type="password"
+                  required
+                  placeholder="Repita a senha"
+                  value={formData.confirmar_senha}
+                  onChange={handleChange}
+                />
+              </div>
             </div>
 
             <div className="pt-2">

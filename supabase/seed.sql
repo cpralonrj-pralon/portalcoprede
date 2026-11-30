@@ -1,6 +1,6 @@
--- ====================================================================
--- DADOS INICIAIS (SEED) - PORTAL COP REDE
--- ====================================================================
+/*
+  DADOS INICIAIS (SEED) - PORTAL COP REDE
+*/
 
 -- 1. CIDADES
 INSERT INTO public.cidades (id, nome, uf, ativo) VALUES
@@ -48,14 +48,3 @@ INSERT INTO public.configuracoes_sla (prioridade, impacto, horas, tipo_contagem,
     ('Média', 'Sem Impacto', 12.00, 'corridas', 80.00),
     ('Baixa', 'Sem Impacto', 24.00, 'corridas', 80.00)
 ON CONFLICT (prioridade, impacto, tipo_problema_id) DO NOTHING;
-
--- ====================================================================
--- COMANDO SEGURO PARA TORNAR O PRIMEIRO USUÁRIO ADMINISTRADOR
--- ====================================================================
--- Após o primeiro usuário se cadastrar pelo formulário /cadastro:
--- Execute no Supabase SQL Editor:
---
--- UPDATE public.profiles
--- SET perfil = 'administrador', status = 'ativo'
--- WHERE email = 'seu-email-aqui@empresa.com.br';
--- ====================================================================
