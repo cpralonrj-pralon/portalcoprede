@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { createClient } from '@/lib/supabase/client';
 import { Profile, Cidade, Rota, TipoProblema } from '@/types/database';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -19,7 +18,6 @@ import {
   File,
   X,
   CheckCircle,
-  HelpCircle,
   Paperclip,
 } from 'lucide-react';
 
@@ -46,7 +44,10 @@ const solicitacaoSchema = z
       .min(0, 'A metragem não pode ser negativa.'),
     tipo_problema_id: z.string().min(1, 'Selecione o tipo do problema.'),
     problema_outro: z.string().optional(),
-    rota_id: z.string().min(1, 'Selecione uma rota.'),
+    rota_nome: z
+      .string()
+      .trim()
+      .min(1, 'Informe a Rota Operacional.'),
     impacto: z.enum(['Com Impacto', 'Sem Impacto']),
     prioridade: z.enum(['Baixa', 'Média', 'Alta', 'Crítica']),
     clientes_impactados: z.coerce
@@ -84,20 +85,16 @@ interface NovaSolicitacaoFormProps {
   profile: Profile;
   cidades: Cidade[];
   tiposProblema: TipoProblema[];
-  rotas: Rota[];
+  rotas?: Rota[];
 }
 
 export function NovaSolicitacaoForm({
   profile,
   cidades,
   tiposProblema,
-  rotas,
 }: NovaSolicitacaoFormProps) {
   const router = useRouter();
-  const supabase = createClient();
 
-  const [selectedCidade, setSelectedCidade] = useState<string>(cidades[0]?.id || '');
-  const [filteredRotas, setFilteredRotas] = useState<Rota[]>([]);
   const [isOutroProblema, setIsOutroProblema] = useState<boolean>(false);
   const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -112,6 +109,7 @@ export function NovaSolicitacaoForm({
     resolver: zodResolver(solicitacaoSchema),
     defaultValues: {
       cidade_id: cidades[0]?.id || '',
+      rota_nome: '',
       impacto: 'Sem Impacto',
       prioridade: 'Média',
       clientes_impactados: 0,
@@ -123,17 +121,6 @@ export function NovaSolicitacaoForm({
   const watchImpacto = watch('impacto');
   const watchPrioridade = watch('prioridade');
   const watchTipoProblema = watch('tipo_problema_id');
-
-  // Filtrar rotas por cidade selecionada
-  useEffect(() => {
-    if (selectedCidade) {
-      const related = rotas.filter((r) => r.cidade_id === selectedCidade && r.ativo);
-      setFilteredRotas(related.length > 0 ? related : rotas.filter((r) => r.ativo));
-      if (related.length > 0) {
-        setValue('rota_id', related[0].id);
-      }
-    }
-  }, [selectedCidade, rotas, setValue]);
 
   // Verificar se tipo de problema é "Outros"
   useEffect(() => {
@@ -192,7 +179,7 @@ export function NovaSolicitacaoForm({
       if (isOutroProblema && data.problema_outro) {
         fd.append('problema_outro', data.problema_outro);
       }
-      fd.append('rota_id', data.rota_id);
+      fd.append('rota_nome', data.rota_nome.trim());
       fd.append('impacto', data.impacto);
       fd.append('prioridade', data.prioridade);
       fd.append('clientes_impactados', String(data.impacto === 'Com Impacto' ? data.clientes_impactados : 0));
@@ -262,10 +249,6 @@ export function NovaSolicitacaoForm({
               required
               {...register('cidade_id')}
               error={errors.cidade_id?.message}
-              onChange={(e) => {
-                setSelectedCidade(e.target.value);
-                setValue('cidade_id', e.target.value);
-              }}
               options={cidades
                 .filter((c) => c.ativo)
                 .map((c) => ({
@@ -297,15 +280,12 @@ export function NovaSolicitacaoForm({
           </div>
 
           <div className="mt-4">
-            <Select
+            <Input
               label="Rota Operacional"
               required
-              {...register('rota_id')}
-              error={errors.rota_id?.message}
-              options={filteredRotas.map((r) => ({
-                value: r.id,
-                label: r.codigo ? `${r.codigo} - ${r.nome}` : r.nome,
-              }))}
+              placeholder="Ex: ROTA-SP-001 - Anel Central / Informe a rota operacional"
+              {...register('rota_nome')}
+              error={errors.rota_nome?.message}
             />
           </div>
         </div>

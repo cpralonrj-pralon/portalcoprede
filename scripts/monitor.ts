@@ -248,7 +248,7 @@ async function monitorarBanco() {
       blocoTexto += `     Solicitante: ${sol.solicitante?.nome_completo || 'N/A'} (${sol.solicitante?.email || 'N/A'})\n`;
       blocoTexto += `     Responsável/Operador: ${sol.responsavel?.nome_completo || 'Não atribuído'}\n`;
       blocoTexto += `     Cidade: ${sol.cidades?.nome || 'N/A'} (${sol.cidades?.uf || ''})\n`;
-      blocoTexto += `     Rota: ${sol.rotas?.codigo || ''} - ${sol.rotas?.nome || 'N/A'}\n`;
+      blocoTexto += `     Rota: ${sol.rotas?.codigo ? `${sol.rotas.codigo} - ${sol.rotas.nome}` : (sol.rotas?.nome || 'N/A')}\n`;
       blocoTexto += `     Tipo Problema: ${sol.tipos_problema?.nome || 'N/A'}\n`;
       blocoTexto += `     Descrição: ${sol.descricao}\n`;
       if (sol.solucao) {
