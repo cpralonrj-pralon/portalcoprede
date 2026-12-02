@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   MonitorRxNodeItem,
@@ -29,6 +29,9 @@ import {
   Eye,
   Filter,
   AlertTriangle,
+  ChevronDown,
+  X,
+  Users,
 } from 'lucide-react';
 
 type ViewMode = 'nodes' | 'portas';
@@ -82,11 +85,38 @@ export function MonitorRxView() {
   const [search, setSearch] = useState<string>('');
   const [estadoFilter, setEstadoFilter] = useState<string>('');
   const [cidadeFilter, setCidadeFilter] = useState<string>('');
+  const [selectedHeadendGrupos, setSelectedHeadendGrupos] = useState<string[]>([]);
+  const [selectedSgoGrupos, setSelectedSgoGrupos] = useState<string[]>([]);
+  const [grupoMenuOpen, setGrupoMenuOpen] = useState<boolean>(false);
+  const [grupoSearch, setGrupoSearch] = useState<string>('');
   const [ocultarSemColeta, setOcultarSemColeta] = useState<boolean>(false);
   const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
 
+  const grupoDropdownRef = useRef<HTMLDivElement | null>(null);
+
   // Modal de detalhes
   const [selectedNode, setSelectedNode] = useState<MonitorRxNodeItem | null>(null);
+
+  // Fechar dropdown de grupos ao clicar fora ou pressionar ESC
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        grupoDropdownRef.current &&
+        !grupoDropdownRef.current.contains(e.target as Node)
+      ) {
+        setGrupoMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setGrupoMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const fetchData = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -140,6 +170,91 @@ export function MonitorRxView() {
     return Array.from(new Set(filteredByUf.map((n) => n.cidade).filter((c) => c && c !== '-'))).sort();
   }, [data, estadoFilter]);
 
+  // Opções dinâmicas de Grupos (Headend Regional e SGO Atendimento) com contagem de nodes
+  const headendGrupoOptions = useMemo(() => {
+    if (!data) return [];
+    const counts = new Map<string, number>();
+    for (const node of data.nodes) {
+      const g = (node.grupo || '').trim();
+      if (!g || g === '-') continue;
+      counts.set(g, (counts.get(g) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+      .map(([name, count]) => ({ name, count }));
+  }, [data]);
+
+  const sgoGrupoOptions = useMemo(() => {
+    if (!data) return [];
+    const counts = new Map<string, number>();
+    for (const node of data.nodes) {
+      const uniqueGroupsOnNode = new Set<string>();
+      for (const ticket of node.sgoTickets) {
+        const g = (ticket.grupo || '').trim();
+        if (g) uniqueGroupsOnNode.add(g);
+      }
+      Array.from(uniqueGroupsOnNode).forEach((g) => {
+        counts.set(g, (counts.get(g) || 0) + 1);
+      });
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+      .map(([name, count]) => ({ name, count }));
+  }, [data]);
+
+  const filteredHeadendGrupoOptions = useMemo(() => {
+    const q = grupoSearch.trim().toLowerCase();
+    if (!q) return headendGrupoOptions;
+    return headendGrupoOptions.filter((o) => o.name.toLowerCase().includes(q));
+  }, [headendGrupoOptions, grupoSearch]);
+
+  const filteredSgoGrupoOptions = useMemo(() => {
+    const q = grupoSearch.trim().toLowerCase();
+    if (!q) return sgoGrupoOptions;
+    return sgoGrupoOptions.filter((o) => o.name.toLowerCase().includes(q));
+  }, [sgoGrupoOptions, grupoSearch]);
+
+  const totalSelectedGrupos = selectedHeadendGrupos.length + selectedSgoGrupos.length;
+
+  const toggleHeadendGrupo = (name: string) => {
+    setSelectedHeadendGrupos((prev) =>
+      prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
+    );
+  };
+
+  const toggleSgoGrupo = (name: string) => {
+    setSelectedSgoGrupos((prev) =>
+      prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
+    );
+  };
+
+  const selectAllVisibleGrupos = () => {
+    if (filteredHeadendGrupoOptions.length > 0) {
+      setSelectedHeadendGrupos((prev) =>
+        Array.from(new Set([...prev, ...filteredHeadendGrupoOptions.map((o) => o.name)]))
+      );
+    }
+    if (filteredSgoGrupoOptions.length > 0) {
+      setSelectedSgoGrupos((prev) =>
+        Array.from(new Set([...prev, ...filteredSgoGrupoOptions.map((o) => o.name)]))
+      );
+    }
+  };
+
+  const clearAllGrupos = () => {
+    setSelectedHeadendGrupos([]);
+    setSelectedSgoGrupos([]);
+    setGrupoSearch('');
+  };
+
+  const grupoButtonLabel = useMemo(() => {
+    if (totalSelectedGrupos === 0) return 'Grupos: Todos';
+    if (totalSelectedGrupos === 1) {
+      return selectedHeadendGrupos[0] || selectedSgoGrupos[0];
+    }
+    return `Grupos (${totalSelectedGrupos} selecionados)`;
+  }, [totalSelectedGrupos, selectedHeadendGrupos, selectedSgoGrupos]);
+
   // Lista filtrada de Nodes 100% OFF
   const filteredNodes = useMemo(() => {
     if (!data) return [];
@@ -153,6 +268,17 @@ export function MonitorRxView() {
       if (estadoFilter && item.estado !== estadoFilter) return false;
       if (cidadeFilter && item.cidade !== cidadeFilter) return false;
       if (ocultarSemColeta && item.temObsSemColeta) return false;
+
+      if (selectedHeadendGrupos.length > 0 && !selectedHeadendGrupos.includes(item.grupo)) {
+        return false;
+      }
+
+      if (selectedSgoGrupos.length > 0) {
+        const hasMatchingSgoGrupo = item.sgoTickets.some(
+          (t) => t.grupo && selectedSgoGrupos.includes(t.grupo.trim())
+        );
+        if (!hasMatchingSgoGrupo) return false;
+      }
 
       if (term) {
         const haystack = [
@@ -175,7 +301,16 @@ export function MonitorRxView() {
 
       return true;
     });
-  }, [data, corrFilter, estadoFilter, cidadeFilter, ocultarSemColeta, search]);
+  }, [
+    data,
+    corrFilter,
+    estadoFilter,
+    cidadeFilter,
+    ocultarSemColeta,
+    selectedHeadendGrupos,
+    selectedSgoGrupos,
+    search,
+  ]);
 
   // Lista achatada de portas RX dos nodes filtrados (para visão "Por Porta")
   const filteredPortas = useMemo(() => {
@@ -206,6 +341,7 @@ export function MonitorRxView() {
         'UF',
         'Cidade',
         'Cluster',
+        'Grupo Headend',
         'CMTS',
         'Portas RX Offline',
         'Total Portas RX',
@@ -217,6 +353,7 @@ export function MonitorRxView() {
         'OBS',
         'Correlação SGO',
         'Tickets SGO',
+        'Grupos SGO',
         'Status SGO',
         'SLA SGO',
         'Protocolos Portal COP',
@@ -230,6 +367,7 @@ export function MonitorRxView() {
             n.estado,
             n.cidade,
             n.cluster,
+            n.grupo,
             n.cmtsList.join(' | '),
             n.portasOfflineCritico,
             n.totalPortasRx,
@@ -241,6 +379,7 @@ export function MonitorRxView() {
             n.obsResumo ?? '',
             n.matchType,
             n.sgoTickets.map((t) => t.id).join(' | '),
+            n.sgoTickets.map((t) => t.grupo || '').filter(Boolean).join(' | '),
             n.sgoTickets.map((t) => t.status_sgo || '').join(' | '),
             n.sgoTickets.map((t) => t.sla_label || t.sla || '').join(' | '),
             n.copSolicitacoes.map((c) => c.protocolo).join(' | '),
@@ -554,16 +693,162 @@ export function MonitorRxView() {
           </label>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="relative">
             <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar Node, CMTS, Cidade, Ticket SGO..."
+              placeholder="Buscar Node, CMTS, Cidade, SGO..."
               className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-md focus:border-[#E2231A] focus:outline-none focus:ring-1 focus:ring-[#E2231A]"
             />
+          </div>
+
+          {/* Multi-select de Grupos */}
+          <div className="relative" ref={grupoDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setGrupoMenuOpen((prev) => !prev)}
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm border rounded-md bg-white text-left transition-colors focus:outline-none focus:ring-1 focus:ring-[#E2231A] ${
+                totalSelectedGrupos > 0
+                  ? 'border-[#E2231A] text-[#101828] font-medium'
+                  : 'border-gray-300 text-gray-700'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Users className="w-4 h-4 text-gray-400 shrink-0" />
+                <span className="truncate">{grupoButtonLabel}</span>
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${
+                  grupoMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {grupoMenuOpen && (
+              <div className="absolute left-0 right-0 mt-1.5 z-40 bg-white rounded-lg border border-gray-200 shadow-xl min-w-[270px] overflow-hidden">
+                {/* Busca interna */}
+                <div className="p-2 border-b border-gray-100 bg-gray-50">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={grupoSearch}
+                      onChange={(e) => setGrupoSearch(e.target.value)}
+                      placeholder="Filtrar grupos..."
+                      autoFocus
+                      className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-gray-300 rounded bg-white focus:border-[#E2231A] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between mt-2 px-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={selectAllVisibleGrupos}
+                      className="text-blue-600 font-semibold hover:underline"
+                    >
+                      Selecionar todos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearAllGrupos}
+                      className="text-[#E2231A] font-semibold hover:underline"
+                    >
+                      Limpar ({totalSelectedGrupos})
+                    </button>
+                  </div>
+                </div>
+
+                {/* Lista de opções */}
+                <div className="max-h-64 overflow-y-auto p-1.5 space-y-2">
+                  {filteredHeadendGrupoOptions.length === 0 &&
+                  filteredSgoGrupoOptions.length === 0 ? (
+                    <div className="py-4 text-center text-xs text-gray-400">
+                      Nenhum grupo encontrado
+                    </div>
+                  ) : (
+                    <>
+                      {filteredHeadendGrupoOptions.length > 0 && (
+                        <div>
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                            Grupos Headend (Regional)
+                          </div>
+                          <div className="space-y-0.5">
+                            {filteredHeadendGrupoOptions.map((opt) => {
+                              const checked = selectedHeadendGrupos.includes(opt.name);
+                              return (
+                                <label
+                                  key={`he-${opt.name}`}
+                                  className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded text-xs cursor-pointer transition-colors ${
+                                    checked
+                                      ? 'bg-red-50 text-[#101828] font-medium'
+                                      : 'hover:bg-gray-100 text-gray-700'
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2 truncate">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleHeadendGrupo(opt.name)}
+                                      className="rounded border-gray-300 text-[#E2231A] focus:ring-[#E2231A]"
+                                    />
+                                    <span className="truncate" title={opt.name}>
+                                      {opt.name}
+                                    </span>
+                                  </span>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 shrink-0">
+                                    {opt.count}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {filteredSgoGrupoOptions.length > 0 && (
+                        <div className="pt-1 border-t border-gray-100">
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-blue-600">
+                            Grupos SGO (Atendimento)
+                          </div>
+                          <div className="space-y-0.5">
+                            {filteredSgoGrupoOptions.map((opt) => {
+                              const checked = selectedSgoGrupos.includes(opt.name);
+                              return (
+                                <label
+                                  key={`sgo-${opt.name}`}
+                                  className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded text-xs cursor-pointer transition-colors ${
+                                    checked
+                                      ? 'bg-blue-50 text-blue-900 font-medium'
+                                      : 'hover:bg-gray-100 text-gray-700'
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2 truncate">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleSgoGrupo(opt.name)}
+                                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+                                    />
+                                    <span className="truncate" title={opt.name}>
+                                      {opt.name}
+                                    </span>
+                                  </span>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 shrink-0">
+                                    {opt.count}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <select
@@ -607,7 +892,50 @@ export function MonitorRxView() {
           </select>
         </div>
 
-        {(search || estadoFilter || cidadeFilter || corrFilter !== 'todos' || ocultarSemColeta) && (
+        {/* Chips dos grupos selecionados */}
+        {totalSelectedGrupos > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {selectedHeadendGrupos.map((g) => (
+              <span
+                key={`chip-he-${g}`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-red-50 text-[#E2231A] border border-red-200"
+              >
+                <span>Regional: {g}</span>
+                <button
+                  type="button"
+                  onClick={() => toggleHeadendGrupo(g)}
+                  className="hover:text-red-900"
+                  aria-label={`Remover ${g}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+            {selectedSgoGrupos.map((g) => (
+              <span
+                key={`chip-sgo-${g}`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200"
+              >
+                <span>SGO: {g}</span>
+                <button
+                  type="button"
+                  onClick={() => toggleSgoGrupo(g)}
+                  className="hover:text-blue-900"
+                  aria-label={`Remover ${g}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {(search ||
+          estadoFilter ||
+          cidadeFilter ||
+          corrFilter !== 'todos' ||
+          ocultarSemColeta ||
+          totalSelectedGrupos > 0) && (
           <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
             <span className="inline-flex items-center gap-1">
               <Filter className="w-3.5 h-3.5" />
@@ -621,6 +949,7 @@ export function MonitorRxView() {
                 setCidadeFilter('');
                 setCorrFilter('todos');
                 setOcultarSemColeta(false);
+                clearAllGrupos();
               }}
               className="text-[#E2231A] font-semibold hover:underline"
             >
