@@ -86,12 +86,18 @@ interface NovaSolicitacaoFormProps {
   cidades: Cidade[];
   tiposProblema: TipoProblema[];
   rotas?: Rota[];
+  initialNode?: string;
+  initialCidadeId?: string;
+  initialDescricao?: string;
 }
 
 export function NovaSolicitacaoForm({
   profile,
   cidades,
   tiposProblema,
+  initialNode,
+  initialCidadeId,
+  initialDescricao,
 }: NovaSolicitacaoFormProps) {
   const router = useRouter();
 
@@ -108,8 +114,10 @@ export function NovaSolicitacaoForm({
   } = useForm<SolicitacaoFormValues>({
     resolver: zodResolver(solicitacaoSchema),
     defaultValues: {
-      cidade_id: cidades[0]?.id || '',
+      cidade_id: initialCidadeId || cidades[0]?.id || '',
+      node: initialNode ? initialNode.trim().toUpperCase() : '',
       rota_nome: '',
+      descricao: initialDescricao || '',
       impacto: 'Sem Impacto',
       prioridade: 'Média',
       clientes_impactados: 0,

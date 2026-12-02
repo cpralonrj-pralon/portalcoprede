@@ -3,7 +3,25 @@ import { createClient } from '@/lib/supabase/server';
 import { getCurrentProfile } from '@/lib/auth/get-profile';
 import { NovaSolicitacaoForm } from '@/components/solicitacoes/NovaSolicitacaoForm';
 
-export default async function NovaSolicitacaoPage() {
+interface NovaSolicitacaoPageProps {
+  searchParams?: {
+    node?: string;
+    cidade?: string;
+    descricao?: string;
+  };
+}
+
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+export default async function NovaSolicitacaoPage({
+  searchParams,
+}: NovaSolicitacaoPageProps) {
   const profile = await getCurrentProfile();
   const supabase = createClient();
 
@@ -12,6 +30,13 @@ export default async function NovaSolicitacaoPage() {
     supabase.from('tipos_problema').select('*').eq('ativo', true).order('nome'),
     supabase.from('rotas').select('*').eq('ativo', true).order('nome'),
   ]);
+
+  let initialCidadeId: string | undefined;
+  if (searchParams?.cidade && cidades && cidades.length > 0) {
+    const target = normalizeText(searchParams.cidade);
+    const matched = cidades.find((c) => normalizeText(c.nome) === target);
+    if (matched) initialCidadeId = matched.id;
+  }
 
   return (
     <div className="space-y-6">
@@ -29,6 +54,9 @@ export default async function NovaSolicitacaoPage() {
         cidades={cidades || []}
         tiposProblema={tiposProblema || []}
         rotas={rotas || []}
+        initialNode={searchParams?.node}
+        initialCidadeId={initialCidadeId}
+        initialDescricao={searchParams?.descricao}
       />
     </div>
   );

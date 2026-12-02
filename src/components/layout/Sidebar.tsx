@@ -9,13 +9,13 @@ import {
   LayoutDashboard,
   PlusCircle,
   FileText,
+  Radio,
   BarChart3,
   Bell,
   Settings,
   User,
   LogOut,
   X,
-  ShieldCheck,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
@@ -60,6 +60,12 @@ export function Sidebar({ profile, mobileOpen, onCloseMobile }: SidebarProps) {
       label: 'Solicitações',
       href: '/portal/solicitacoes',
       icon: FileText,
+      roles: ['solicitante', 'analista', 'administrador'],
+    },
+    {
+      label: 'Monitor RX Alarmado',
+      href: '/portal/monitor-rx',
+      icon: Radio,
       roles: ['solicitante', 'analista', 'administrador'],
     },
     {
