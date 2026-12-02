@@ -631,7 +631,7 @@ export function MonitorRxView() {
       </Card>
 
       {/* Tabela Principal */}
-      <Card className="overflow-hidden border-[#D0D5DD] p-0">
+      <div className="bg-white rounded-lg border border-[#D0D5DD] shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-sm text-gray-500">
             <RefreshCw className="w-6 h-6 animate-spin text-[#E2231A] mx-auto mb-2" />
@@ -643,18 +643,17 @@ export function MonitorRxView() {
           </div>
         ) : viewMode === 'nodes' ? (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 text-xs">
-              <thead className="bg-gray-50 text-gray-600 uppercase text-[11px] font-semibold">
+            <table className="w-full divide-y divide-gray-200 text-xs">
+              <thead className="bg-gray-50 text-gray-600 uppercase text-[10px] font-semibold tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-left">Node</th>
-                  <th className="px-4 py-3 text-left">Cidade / UF</th>
-                  <th className="px-4 py-3 text-left">CMTS</th>
-                  <th className="px-4 py-3 text-center">Portas RX</th>
-                  <th className="px-4 py-3 text-center">Receptor</th>
-                  <th className="px-4 py-3 text-right">Pior Pot. / Δ</th>
-                  <th className="px-4 py-3 text-left">Correlação SGO</th>
-                  <th className="px-4 py-3 text-left">Portal COP</th>
-                  <th className="px-4 py-3 text-right">Ações</th>
+                  <th className="px-3 py-2.5 text-left">Node</th>
+                  <th className="px-2.5 py-2.5 text-left">Cidade / UF</th>
+                  <th className="px-2.5 py-2.5 text-left">CMTS</th>
+                  <th className="px-2.5 py-2.5 text-center">Status RX</th>
+                  <th className="px-2.5 py-2.5 text-right">Potência / Δ</th>
+                  <th className="px-2.5 py-2.5 text-left">Correlação SGO</th>
+                  <th className="px-2.5 py-2.5 text-left">Portal COP</th>
+                  <th className="px-2.5 py-2.5 text-center w-12">Ver</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 bg-white">
@@ -664,80 +663,101 @@ export function MonitorRxView() {
                     onClick={() => setSelectedNode(node)}
                     className="hover:bg-red-50/40 cursor-pointer transition-colors"
                   >
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="font-bold text-[#101828] text-sm font-mono">
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <div className="font-bold text-[#101828] text-[13px] font-mono">
                         {node.baseNode}
                       </div>
                       {node.temObsSemColeta && (
-                        <div className="text-[10px] text-amber-700 font-medium mt-0.5 max-w-[190px] truncate" title={node.obsResumo || ''}>
+                        <div
+                          className="text-[10px] text-amber-700 font-medium mt-0.5 max-w-[140px] truncate"
+                          title={node.obsResumo || ''}
+                        >
                           ⚠ {node.obsResumo}
                         </div>
                       )}
                     </td>
 
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="font-medium text-gray-900">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
+                      <div className="font-medium text-gray-900 max-w-[155px] truncate" title={`${node.cidade} (${node.estado})`}>
                         {node.cidade} <span className="text-gray-400">({node.estado})</span>
                       </div>
-                      <div className="text-[10px] text-gray-500">{node.cluster}</div>
-                    </td>
-
-                    <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-gray-700">
-                      {node.cmtsList.join(', ') || '—'}
-                    </td>
-
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
-                      <Badge variant="danger" size="sm">
-                        {node.portasOfflineCritico}/{node.totalPortasRx} • 100% OFF
-                      </Badge>
-                    </td>
-
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
-                      <Badge variant="danger" size="sm">
-                        CRÍTICO
-                      </Badge>
-                    </td>
-
-                    <td className="px-4 py-3 text-right whitespace-nowrap font-mono">
-                      <div className="font-semibold text-red-700">{formatDb(node.piorPotencia)}</div>
-                      <div className="text-[10px] text-gray-500">
-                        Méd: {formatDb(node.mediaPotencia)} ({formatDelta(node.piorDelta)})
+                      <div className="text-[10px] text-gray-500 max-w-[155px] truncate" title={node.cluster}>
+                        {node.cluster}
                       </div>
                     </td>
 
-                    <td className="px-4 py-3">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
+                      <div
+                        className="font-mono text-[11px] text-gray-700 max-w-[125px] truncate"
+                        title={node.cmtsList.join(', ')}
+                      >
+                        {node.cmtsList.join(', ') || '—'}
+                      </div>
+                    </td>
+
+                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap">
+                      <div className="inline-flex flex-col items-center gap-0.5">
+                        <Badge variant="danger" size="sm" className="whitespace-nowrap text-[11px]">
+                          {node.portasOfflineCritico}/{node.totalPortasRx} • 100% OFF
+                        </Badge>
+                        <span className="text-[10px] font-bold text-red-700 tracking-wide">
+                          CRÍTICO
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="px-2.5 py-2.5 text-right whitespace-nowrap font-mono">
+                      <div className="font-semibold text-red-700 text-[12px]">
+                        {formatDb(node.piorPotencia)}
+                      </div>
+                      <div className="text-[10px] text-gray-500">
+                        Méd {typeof node.mediaPotencia === 'number' ? node.mediaPotencia.toFixed(1) : '—'} ({formatDelta(node.piorDelta)})
+                      </div>
+                    </td>
+
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {node.sgoTickets.length > 0 ? (
                         <div className="space-y-1">
                           {node.sgoTickets.slice(0, 2).map((t) => (
-                            <div key={t.id} className="flex items-center gap-1.5 flex-wrap">
-                              <Badge variant="info" size="sm" className="font-mono">
-                                {t.id}
-                              </Badge>
-                              {t.sla && (
-                                <Badge variant={getSlaBadgeVariant(t.sla)} size="sm">
-                                  {t.sla_label || t.sla}
+                            <div key={t.id} className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <Badge variant="info" size="sm" className="font-mono text-[11px] whitespace-nowrap">
+                                  {t.id}
                                 </Badge>
-                              )}
-                              {t.tempo_aberto && (
-                                <span className="text-[10px] text-gray-500">{t.tempo_aberto}</span>
+                                {t.tempo_aberto && (
+                                  <span className="text-[10px] text-gray-500 font-medium">
+                                    {t.tempo_aberto}
+                                  </span>
+                                )}
+                              </div>
+                              {t.sla && (
+                                <div>
+                                  <Badge
+                                    variant={getSlaBadgeVariant(t.sla)}
+                                    size="sm"
+                                    className="text-[10px] whitespace-nowrap"
+                                  >
+                                    {t.sla_label || t.sla}
+                                  </Badge>
+                                </div>
                               )}
                             </div>
                           ))}
                           {node.sgoTickets.length > 2 && (
-                            <span className="text-[10px] text-blue-600 font-semibold">
+                            <span className="text-[10px] text-blue-600 font-semibold block">
                               +{node.sgoTickets.length - 2} ticket(s)
                             </span>
                           )}
                         </div>
                       ) : (
-                        <Badge variant="warning" size="sm">
+                        <Badge variant="warning" size="sm" className="whitespace-nowrap text-[11px]">
                           Sem Ticket SGO
                         </Badge>
                       )}
                     </td>
 
                     <td
-                      className="px-4 py-3 whitespace-nowrap"
+                      className="px-2.5 py-2.5 whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {node.copSolicitacoes.length > 0 ? (
@@ -746,36 +766,36 @@ export function MonitorRxView() {
                             <Link
                               key={sol.id}
                               href={`/portal/solicitacoes/${sol.id}`}
-                              className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:underline font-mono"
+                              className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:underline font-mono text-[11px]"
                             >
                               {sol.protocolo}
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink className="w-3 h-3 shrink-0" />
                             </Link>
                           ))}
                         </div>
                       ) : (
                         <Link
                           href={buildNovaSolicitacaoHref(node)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#E2231A] hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E2231A] hover:underline whitespace-nowrap"
                         >
-                          <PlusCircle className="w-3.5 h-3.5" />
+                          <PlusCircle className="w-3.5 h-3.5 shrink-0" />
                           Abrir COP
                         </Link>
                       )}
                     </td>
 
                     <td
-                      className="px-4 py-3 text-right whitespace-nowrap"
+                      className="px-2.5 py-2.5 text-center whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <Button
-                        variant="secondary"
-                        size="sm"
+                      <button
+                        type="button"
                         onClick={() => setSelectedNode(node)}
-                        leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        title="Ver detalhes e correlações"
+                        className="inline-flex items-center justify-center p-1.5 rounded-md border border-gray-200 bg-white text-gray-600 hover:text-[#E2231A] hover:border-red-200 hover:bg-red-50 transition-colors"
                       >
-                        Detalhes
-                      </Button>
+                        <Eye className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -784,18 +804,16 @@ export function MonitorRxView() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 text-xs">
-              <thead className="bg-gray-50 text-gray-600 uppercase text-[11px] font-semibold">
+            <table className="w-full divide-y divide-gray-200 text-xs">
+              <thead className="bg-gray-50 text-gray-600 uppercase text-[10px] font-semibold tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-left">Node / Porta</th>
-                  <th className="px-4 py-3 text-left">CMTS</th>
-                  <th className="px-4 py-3 text-left">Cidade / UF</th>
-                  <th className="px-4 py-3 text-center">Status</th>
-                  <th className="px-4 py-3 text-center">Receptor</th>
-                  <th className="px-4 py-3 text-right">Potência</th>
-                  <th className="px-4 py-3 text-right">Média / Δ</th>
-                  <th className="px-4 py-3 text-left">OBS</th>
-                  <th className="px-4 py-3 text-left">Correlação SGO</th>
+                  <th className="px-3 py-2.5 text-left">Node / Porta</th>
+                  <th className="px-2.5 py-2.5 text-left">CMTS</th>
+                  <th className="px-2.5 py-2.5 text-left">Cidade / UF</th>
+                  <th className="px-2.5 py-2.5 text-center">Status RX</th>
+                  <th className="px-2.5 py-2.5 text-right">Potência / Δ</th>
+                  <th className="px-2.5 py-2.5 text-left">OBS</th>
+                  <th className="px-2.5 py-2.5 text-left">Correlação SGO</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 bg-white">
@@ -805,51 +823,55 @@ export function MonitorRxView() {
                     onClick={() => setSelectedNode(parent)}
                     className="hover:bg-red-50/40 cursor-pointer transition-colors"
                   >
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="font-bold text-[#101828] font-mono">
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <div className="font-bold text-[#101828] font-mono text-[13px]">
                         {port.node || parent.baseNode}
                       </div>
                       <div className="text-[10px] text-gray-500">
                         Porta: {port.porta || '—'} • Base: {parent.baseNode} ({parent.totalPortasRx}/{parent.totalPortasRx} OFF)
                       </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-gray-700">
-                      {port.cmts || '—'}
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
+                      <div
+                        className="font-mono text-[11px] text-gray-700 max-w-[125px] truncate"
+                        title={port.cmts || ''}
+                      >
+                        {port.cmts || '—'}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {port.cidade} <span className="text-gray-400">({port.estado})</span>
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
+                      <div className="max-w-[145px] truncate" title={`${port.cidade} (${port.estado})`}>
+                        {port.cidade} <span className="text-gray-400">({port.estado})</span>
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
-                      <Badge variant="danger" size="sm">
-                        {port.status || 'offline'}
-                      </Badge>
+                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap">
+                      <div className="inline-flex flex-col items-center gap-0.5">
+                        <Badge variant="danger" size="sm" className="whitespace-nowrap text-[11px]">
+                          {port.status || 'offline'}
+                        </Badge>
+                        <span className="text-[10px] font-bold text-red-700">CRÍTICO</span>
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
-                      <Badge variant="danger" size="sm">
-                        CRÍTICO
-                      </Badge>
+                    <td className="px-2.5 py-2.5 text-right whitespace-nowrap font-mono">
+                      <div className="font-semibold text-red-700">{formatDb(port.potencia)}</div>
+                      <div className="text-[10px] text-gray-500">
+                        Méd {typeof port.media_potencia === 'number' ? port.media_potencia.toFixed(1) : '—'} ({formatDelta(port.delta_potencia)})
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap font-mono font-semibold text-red-700">
-                      {formatDb(port.potencia)}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap font-mono text-gray-600">
-                      {formatDb(port.media_potencia)}{' '}
-                      <span className="text-[10px] text-gray-400">({formatDelta(port.delta_potencia)})</span>
-                    </td>
-                    <td className="px-4 py-3 max-w-[200px] truncate text-[11px] text-amber-700" title={port.obs || ''}>
+                    <td className="px-2.5 py-2.5 max-w-[165px] truncate text-[11px] text-amber-700" title={port.obs || ''}>
                       {port.obs || '—'}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {parent.sgoTickets.length > 0 ? (
                         <div className="flex items-center gap-1 flex-wrap">
                           {parent.sgoTickets.map((t) => (
-                            <Badge key={t.id} variant="info" size="sm" className="font-mono">
+                            <Badge key={t.id} variant="info" size="sm" className="font-mono text-[11px] whitespace-nowrap">
                               {t.id}
                             </Badge>
                           ))}
                         </div>
                       ) : (
-                        <Badge variant="warning" size="sm">
+                        <Badge variant="warning" size="sm" className="whitespace-nowrap text-[11px]">
                           Sem SGO
                         </Badge>
                       )}
@@ -860,7 +882,7 @@ export function MonitorRxView() {
             </table>
           </div>
         )}
-      </Card>
+      </div>
 
       {/* Modal de Detalhes do Node & Correlações */}
       <Modal
