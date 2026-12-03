@@ -1179,8 +1179,8 @@ export function MonitorRxView() {
             <table className="w-full divide-y divide-gray-200 text-xs">
               <thead className="bg-gray-50 text-gray-600 uppercase text-[10px] font-semibold tracking-wider">
                 <tr>
-                  <th className="px-3 py-2.5 text-left">Node</th>
-                  <th className="px-2.5 py-2.5 text-left">Cidade / UF</th>
+                  <th className="pl-3 pr-1.5 py-2.5 text-left w-[96px]">Node</th>
+                  <th className="pl-1.5 pr-2.5 py-2.5 text-left">Cidade / UF</th>
                   <th className="px-2.5 py-2.5 text-left">CMTS</th>
                   <th className="px-2.5 py-2.5 text-center">Status RX</th>
                   <th className="px-2.5 py-2.5 text-right">Potência / Δ</th>
@@ -1200,21 +1200,21 @@ export function MonitorRxView() {
                     onClick={() => openNodeModal(node)}
                     className="hover:bg-red-50/40 cursor-pointer transition-colors"
                   >
-                    <td className="px-3 py-2.5 whitespace-nowrap">
+                    <td className="pl-3 pr-1.5 py-2.5 whitespace-nowrap w-[96px] max-w-[100px]">
                       <div className="font-bold text-[#101828] text-[13px] font-mono">
                         {node.baseNode}
                       </div>
                       {node.temObsSemColeta && (
                         <div
-                          className="text-[10px] text-amber-700 font-medium mt-0.5 max-w-[140px] truncate"
+                          className="text-[10px] text-amber-700 font-medium mt-0.5 max-w-[90px] truncate"
                           title={node.obsResumo || ''}
                         >
-                          ⚠ {node.obsResumo}
+                          ⚠ Sem coleta
                         </div>
                       )}
                     </td>
 
-                    <td className="px-2.5 py-2.5 whitespace-nowrap">
+                    <td className="pl-1.5 pr-2.5 py-2.5 whitespace-nowrap">
                       <div className="font-medium text-gray-900 max-w-[155px] truncate" title={`${node.cidade} (${node.estado})`}>
                         {node.cidade} <span className="text-gray-400">({node.estado})</span>
                       </div>
