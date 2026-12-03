@@ -1,3 +1,27 @@
+export type MonitorRxTratamentoStatus =
+  | 'Sem Tratamento'
+  | 'Em Tratamento'
+  | 'Tratado';
+
+export interface MonitorRxHistoricoEntry {
+  id: string;
+  status_tratamento: MonitorRxTratamentoStatus;
+  observacao: string;
+  atualizado_por_id: string | null;
+  atualizado_por_nome: string;
+  atualizado_em: string;
+}
+
+export interface MonitorRxAcompanhamento {
+  base_node: string;
+  status_tratamento: MonitorRxTratamentoStatus;
+  observacao: string;
+  atualizado_por_id: string | null;
+  atualizado_por_nome: string | null;
+  atualizado_em: string | null;
+  historico: MonitorRxHistoricoEntry[];
+}
+
 export interface HeadendRxPort {
   chave_porta: string;
   id: number | null;
@@ -75,6 +99,7 @@ export interface MonitorRxNodeItem {
   sgoTickets: SgoIncidente[];
   matchType: 'EXATO' | 'BASE' | 'SEM_SGO';
   copSolicitacoes: CopSolicitacaoRef[];
+  acompanhamento: MonitorRxAcompanhamento;
 }
 
 export interface SyncStatusItem {
@@ -98,10 +123,31 @@ export interface MonitorRxResponse {
     nodesComCop: number;
     nodesSemObs: number;
     nodesComObs: number;
+    nodesSemTratamento: number;
+    nodesEmTratamento: number;
+    nodesTratados: number;
     sgoTotalAnalisado: number;
     sgoExcluidosSegPub: number;
   };
   nodes: MonitorRxNodeItem[];
+}
+
+export const MONITOR_RX_TRATAMENTO_STATUSES: MonitorRxTratamentoStatus[] = [
+  'Sem Tratamento',
+  'Em Tratamento',
+  'Tratado',
+];
+
+export function createDefaultAcompanhamento(baseNode: string): MonitorRxAcompanhamento {
+  return {
+    base_node: baseNode,
+    status_tratamento: 'Sem Tratamento',
+    observacao: '',
+    atualizado_por_id: null,
+    atualizado_por_nome: null,
+    atualizado_em: null,
+    historico: [],
+  };
 }
 
 const SEG_PUB_REGEX = /SEGURAN[CÇ]A\s*P[UÚ]BLICA/i;

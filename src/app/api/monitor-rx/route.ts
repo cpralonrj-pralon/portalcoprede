@@ -4,14 +4,17 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import {
   CopSolicitacaoRef,
   HeadendRxPort,
+  MonitorRxAcompanhamento,
   MonitorRxNodeItem,
   MonitorRxResponse,
   SgoIncidente,
   SyncStatusItem,
+  createDefaultAcompanhamento,
   extractSgoNodeTokens,
   isSegurancaPublica,
   normalizeBaseNode,
 } from '@/lib/monitor-rx';
+import { getAcompanhamentosMap } from '@/lib/monitor-rx-tracking';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,8 +87,8 @@ export async function GET() {
       return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
     }
 
-    // Buscar em paralelo: Portas RX do Headend, Incidentes SGO, Status Sync e Solicitações do Portal COP
-    const [rxRaw, sgoRaw, syncStatus, copSolicitacoesRaw] = await Promise.all([
+    // Buscar em paralelo: Portas RX do Headend, Incidentes SGO, Status Sync, Solicitações e Acompanhamentos do Portal COP
+    const [rxRaw, sgoRaw, syncStatus, copSolicitacoesRaw, acompanhamentosMap] = await Promise.all([
       fetchAllPaginated<Omit<HeadendRxPort, 'delta_potencia'>>(
         'headend_tx_rx?select=chave_porta,id,cod_operadora,estado,grupo,sigla,cidade,data_coleta,cluster,sigla_grafana,cmts,tipo,node,porta,potencia,media_potencia,status,status_potencia,obs,status_receptores,updated_at&tipo=eq.RX&order=chave_porta.asc',
         1000
@@ -107,6 +110,14 @@ export async function GET() {
           return (data as CopSolicitacaoRef[]) || [];
         } catch {
           return [];
+        }
+      })(),
+      (async (): Promise<Map<string, MonitorRxAcompanhamento>> => {
+        try {
+          const admin = createAdminClient();
+          return await getAcompanhamentosMap(admin);
+        } catch {
+          return new Map<string, MonitorRxAcompanhamento>();
         }
       })(),
     ]);
@@ -287,6 +298,8 @@ export async function GET() {
         sgoTickets,
         matchType,
         copSolicitacoes,
+        acompanhamento:
+          acompanhamentosMap.get(baseNode) || createDefaultAcompanhamento(baseNode),
       });
     }
 
@@ -307,6 +320,13 @@ export async function GET() {
     const nodesComSgo = nodes100Off.filter((n) => n.sgoTickets.length > 0).length;
     const nodesComCop = nodes100Off.filter((n) => n.copSolicitacoes.length > 0).length;
     const nodesComObs = nodes100Off.filter((n) => n.temObsSemColeta).length;
+    const nodesTratados = nodes100Off.filter(
+      (n) => n.acompanhamento.status_tratamento === 'Tratado'
+    ).length;
+    const nodesEmTratamento = nodes100Off.filter(
+      (n) => n.acompanhamento.status_tratamento === 'Em Tratamento'
+    ).length;
+    const nodesSemTratamento = nodes100Off.length - nodesTratados - nodesEmTratamento;
 
     const payload: MonitorRxResponse = {
       generatedAt: new Date().toISOString(),
@@ -320,6 +340,9 @@ export async function GET() {
         nodesComCop,
         nodesSemObs: nodes100Off.length - nodesComObs,
         nodesComObs,
+        nodesSemTratamento,
+        nodesEmTratamento,
+        nodesTratados,
         sgoTotalAnalisado: sgoRaw.length - sgoExcluidosSegPub,
         sgoExcluidosSegPub,
       },

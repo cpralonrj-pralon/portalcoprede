@@ -6,6 +6,9 @@ import {
   MonitorRxNodeItem,
   MonitorRxResponse,
   HeadendRxPort,
+  MonitorRxTratamentoStatus,
+  MonitorRxAcompanhamento,
+  MONITOR_RX_TRATAMENTO_STATUSES,
 } from '@/lib/monitor-rx';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -32,10 +35,17 @@ import {
   ChevronDown,
   X,
   Users,
+  CheckCircle2,
+  CircleDashed,
+  Clock3,
+  MessageSquare,
+  Save,
+  History,
 } from 'lucide-react';
 
 type ViewMode = 'nodes' | 'portas';
 type CorrFilter = 'todos' | 'com_sgo' | 'sem_sgo' | 'com_cop';
+type TratamentoFilter = 'todos' | MonitorRxTratamentoStatus;
 
 function formatDb(val: number | null | undefined): string {
   if (typeof val !== 'number' || isNaN(val)) return '—';
@@ -73,6 +83,14 @@ function getSlaBadgeVariant(sla: string | null | undefined): 'danger' | 'warning
   return 'neutral';
 }
 
+function getTratamentoBadgeVariant(
+  status: MonitorRxTratamentoStatus | string | null | undefined
+): 'success' | 'info' | 'warning' {
+  if (status === 'Tratado') return 'success';
+  if (status === 'Em Tratamento') return 'info';
+  return 'warning';
+}
+
 export function MonitorRxView() {
   const [data, setData] = useState<MonitorRxResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -82,6 +100,7 @@ export function MonitorRxView() {
   // Filtros e modos
   const [viewMode, setViewMode] = useState<ViewMode>('nodes');
   const [corrFilter, setCorrFilter] = useState<CorrFilter>('todos');
+  const [tratamentoFilter, setTratamentoFilter] = useState<TratamentoFilter>('todos');
   const [search, setSearch] = useState<string>('');
   const [estadoFilter, setEstadoFilter] = useState<string>('');
   const [cidadeFilter, setCidadeFilter] = useState<string>('');
@@ -94,8 +113,80 @@ export function MonitorRxView() {
 
   const grupoDropdownRef = useRef<HTMLDivElement | null>(null);
 
-  // Modal de detalhes
+  // Modal de detalhes e formulário de acompanhamento
   const [selectedNode, setSelectedNode] = useState<MonitorRxNodeItem | null>(null);
+  const [editStatus, setEditStatus] = useState<MonitorRxTratamentoStatus>('Sem Tratamento');
+  const [editObservacao, setEditObservacao] = useState<string>('');
+  const [savingTracking, setSavingTracking] = useState<boolean>(false);
+
+  const openNodeModal = useCallback((node: MonitorRxNodeItem) => {
+    setSelectedNode(node);
+    setEditStatus(node.acompanhamento?.status_tratamento || 'Sem Tratamento');
+    setEditObservacao(node.acompanhamento?.observacao || '');
+  }, []);
+
+  const handleSaveAcompanhamento = async () => {
+    if (!selectedNode) return;
+    setSavingTracking(true);
+    try {
+      const res = await fetch('/api/monitor-rx/acompanhamento', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base_node: selectedNode.baseNode,
+          status_tratamento: editStatus,
+          observacao: editObservacao,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.acompanhamento) {
+        throw new Error(json.error || 'Erro ao salvar acompanhamento.');
+      }
+
+      const updatedAcomp = json.acompanhamento as MonitorRxAcompanhamento;
+
+      // Atualiza estado local imediatamente (lista, contadores e modal aberto)
+      setData((prev) => {
+        if (!prev) return prev;
+        const updatedNodes = prev.nodes.map((n) =>
+          n.baseNode === selectedNode.baseNode
+            ? { ...n, acompanhamento: updatedAcomp }
+            : n
+        );
+        const nodesTratados = updatedNodes.filter(
+          (n) => n.acompanhamento.status_tratamento === 'Tratado'
+        ).length;
+        const nodesEmTratamento = updatedNodes.filter(
+          (n) => n.acompanhamento.status_tratamento === 'Em Tratamento'
+        ).length;
+        const nodesSemTratamento =
+          updatedNodes.length - nodesTratados - nodesEmTratamento;
+
+        return {
+          ...prev,
+          nodes: updatedNodes,
+          summary: {
+            ...prev.summary,
+            nodesSemTratamento,
+            nodesEmTratamento,
+            nodesTratados,
+          },
+        };
+      });
+
+      setSelectedNode((prev) =>
+        prev ? { ...prev, acompanhamento: updatedAcomp } : prev
+      );
+
+      toast.success(
+        `Acompanhamento do node ${selectedNode.baseNode} salvo (${updatedAcomp.status_tratamento}).`
+      );
+    } catch (err: any) {
+      toast.error(err.message || 'Falha ao salvar acompanhamento.');
+    } finally {
+      setSavingTracking(false);
+    }
+  };
 
   // Fechar dropdown de grupos ao clicar fora ou pressionar ESC
   useEffect(() => {
@@ -265,6 +356,13 @@ export function MonitorRxView() {
       if (corrFilter === 'sem_sgo' && item.sgoTickets.length > 0) return false;
       if (corrFilter === 'com_cop' && item.copSolicitacoes.length === 0) return false;
 
+      if (
+        tratamentoFilter !== 'todos' &&
+        (item.acompanhamento?.status_tratamento || 'Sem Tratamento') !== tratamentoFilter
+      ) {
+        return false;
+      }
+
       if (estadoFilter && item.estado !== estadoFilter) return false;
       if (cidadeFilter && item.cidade !== cidadeFilter) return false;
       if (ocultarSemColeta && item.temObsSemColeta) return false;
@@ -288,6 +386,9 @@ export function MonitorRxView() {
           item.cluster,
           item.grupo,
           item.obsResumo || '',
+          item.acompanhamento?.status_tratamento || '',
+          item.acompanhamento?.observacao || '',
+          item.acompanhamento?.atualizado_por_nome || '',
           ...item.cmtsList,
           ...item.portas.map((p) => `${p.node || ''} ${p.porta || ''}`),
           ...item.sgoTickets.map((t) => `${t.id} ${t.grupo || ''} ${t.status_sgo || ''} ${t.sumario || ''}`),
@@ -304,6 +405,7 @@ export function MonitorRxView() {
   }, [
     data,
     corrFilter,
+    tratamentoFilter,
     estadoFilter,
     cidadeFilter,
     ocultarSemColeta,
@@ -357,6 +459,10 @@ export function MonitorRxView() {
         'Status SGO',
         'SLA SGO',
         'Protocolos Portal COP',
+        'Status Tratamento',
+        'Observação Tratamento',
+        'Tratado Por',
+        'Atualizado Em',
         'Última Coleta',
       ];
       lines = [
@@ -383,6 +489,10 @@ export function MonitorRxView() {
             n.sgoTickets.map((t) => t.status_sgo || '').join(' | '),
             n.sgoTickets.map((t) => t.sla_label || t.sla || '').join(' | '),
             n.copSolicitacoes.map((c) => c.protocolo).join(' | '),
+            n.acompanhamento?.status_tratamento || 'Sem Tratamento',
+            n.acompanhamento?.observacao || '',
+            n.acompanhamento?.atualizado_por_nome || '',
+            n.acompanhamento?.atualizado_em || '',
             n.ultimaColeta ?? '',
           ]
             .map(esc)
@@ -648,6 +758,98 @@ export function MonitorRxView() {
             Já possuem protocolo aberto no Portal COP Rede
           </p>
         </button>
+      </div>
+
+      {/* Painel de Acompanhamento: Tratados x Em Tratamento x Sem Tratamento */}
+      <div className="bg-white rounded-lg border border-[#D0D5DD] p-3.5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[#E2231A] shrink-0" />
+            <span className="text-xs font-bold uppercase tracking-wider text-gray-700">
+              Acompanhamento de Eventos
+            </span>
+            <span className="text-[11px] text-gray-400 hidden md:inline">
+              (clique para filtrar o status de tratamento)
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTratamentoFilter('todos')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                tratamentoFilter === 'todos'
+                  ? 'bg-gray-900 text-white border-gray-900'
+                  : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              Todos
+              <span className="font-mono text-[11px] opacity-85">
+                ({loading ? '—' : data?.summary.totalNodes100Off ?? 0})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setTratamentoFilter((prev) =>
+                  prev === 'Sem Tratamento' ? 'todos' : 'Sem Tratamento'
+                )
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                tratamentoFilter === 'Sem Tratamento'
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <CircleDashed className="w-3.5 h-3.5" />
+              Sem Tratamento
+              <span className="font-mono text-[11px]">
+                ({loading ? '—' : data?.summary.nodesSemTratamento ?? 0})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setTratamentoFilter((prev) =>
+                  prev === 'Em Tratamento' ? 'todos' : 'Em Tratamento'
+                )
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                tratamentoFilter === 'Em Tratamento'
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100'
+              }`}
+            >
+              <Clock3 className="w-3.5 h-3.5" />
+              Em Tratamento
+              <span className="font-mono text-[11px]">
+                ({loading ? '—' : data?.summary.nodesEmTratamento ?? 0})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setTratamentoFilter((prev) =>
+                  prev === 'Tratado' ? 'todos' : 'Tratado'
+                )
+              }
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                tratamentoFilter === 'Tratado'
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Tratados
+              <span className="font-mono text-[11px]">
+                ({loading ? '—' : data?.summary.nodesTratados ?? 0})
+              </span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Barra de Filtros e Alternador de Visão */}
@@ -934,6 +1136,7 @@ export function MonitorRxView() {
           estadoFilter ||
           cidadeFilter ||
           corrFilter !== 'todos' ||
+          tratamentoFilter !== 'todos' ||
           ocultarSemColeta ||
           totalSelectedGrupos > 0) && (
           <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
@@ -948,6 +1151,7 @@ export function MonitorRxView() {
                 setEstadoFilter('');
                 setCidadeFilter('');
                 setCorrFilter('todos');
+                setTratamentoFilter('todos');
                 setOcultarSemColeta(false);
                 clearAllGrupos();
               }}
@@ -981,15 +1185,19 @@ export function MonitorRxView() {
                   <th className="px-2.5 py-2.5 text-center">Status RX</th>
                   <th className="px-2.5 py-2.5 text-right">Potência / Δ</th>
                   <th className="px-2.5 py-2.5 text-left">Correlação SGO</th>
-                  <th className="px-2.5 py-2.5 text-left">Portal COP</th>
+                  <th className="px-2.5 py-2.5 text-left">Tratamento / COP</th>
                   <th className="px-2.5 py-2.5 text-center w-12">Ver</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 bg-white">
-                {filteredNodes.map((node) => (
+                {filteredNodes.map((node) => {
+                  const statusTrat =
+                    node.acompanhamento?.status_tratamento || 'Sem Tratamento';
+                  const obsTrat = node.acompanhamento?.observacao || '';
+                  return (
                   <tr
                     key={node.baseNode}
-                    onClick={() => setSelectedNode(node)}
+                    onClick={() => openNodeModal(node)}
                     className="hover:bg-red-50/40 cursor-pointer transition-colors"
                   >
                     <td className="px-3 py-2.5 whitespace-nowrap">
@@ -1089,28 +1297,48 @@ export function MonitorRxView() {
                       className="px-2.5 py-2.5 whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {node.copSolicitacoes.length > 0 ? (
-                        <div className="flex flex-col gap-1">
-                          {node.copSolicitacoes.slice(0, 2).map((sol) => (
-                            <Link
-                              key={sol.id}
-                              href={`/portal/solicitacoes/${sol.id}`}
-                              className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:underline font-mono text-[11px]"
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <Badge
+                            variant={getTratamentoBadgeVariant(statusTrat)}
+                            size="sm"
+                            className="whitespace-nowrap text-[10px]"
+                          >
+                            {statusTrat}
+                          </Badge>
+                          {obsTrat && (
+                            <span
+                              title={`Obs.: ${obsTrat}`}
+                              className="inline-flex items-center text-gray-400 hover:text-gray-700"
                             >
-                              {sol.protocolo}
-                              <ExternalLink className="w-3 h-3 shrink-0" />
-                            </Link>
-                          ))}
+                              <MessageSquare className="w-3.5 h-3.5" />
+                            </span>
+                          )}
                         </div>
-                      ) : (
-                        <Link
-                          href={buildNovaSolicitacaoHref(node)}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E2231A] hover:underline whitespace-nowrap"
-                        >
-                          <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                          Abrir COP
-                        </Link>
-                      )}
+
+                        {node.copSolicitacoes.length > 0 ? (
+                          <div className="flex flex-col gap-0.5">
+                            {node.copSolicitacoes.slice(0, 1).map((sol) => (
+                              <Link
+                                key={sol.id}
+                                href={`/portal/solicitacoes/${sol.id}`}
+                                className="inline-flex items-center gap-1 text-emerald-700 font-semibold hover:underline font-mono text-[10px]"
+                              >
+                                {sol.protocolo}
+                                <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                              </Link>
+                            ))}
+                          </div>
+                        ) : (
+                          <Link
+                            href={buildNovaSolicitacaoHref(node)}
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#E2231A] hover:underline whitespace-nowrap"
+                          >
+                            <PlusCircle className="w-3 h-3 shrink-0" />
+                            Abrir COP
+                          </Link>
+                        )}
+                      </div>
                     </td>
 
                     <td
@@ -1119,15 +1347,16 @@ export function MonitorRxView() {
                     >
                       <button
                         type="button"
-                        onClick={() => setSelectedNode(node)}
-                        title="Ver detalhes e correlações"
+                        onClick={() => openNodeModal(node)}
+                        title="Abrir acompanhamento, observação e detalhes"
                         className="inline-flex items-center justify-center p-1.5 rounded-md border border-gray-200 bg-white text-gray-600 hover:text-[#E2231A] hover:border-red-200 hover:bg-red-50 transition-colors"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1143,13 +1372,14 @@ export function MonitorRxView() {
                   <th className="px-2.5 py-2.5 text-right">Potência / Δ</th>
                   <th className="px-2.5 py-2.5 text-left">OBS</th>
                   <th className="px-2.5 py-2.5 text-left">Correlação SGO</th>
+                  <th className="px-2.5 py-2.5 text-left">Tratamento</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 bg-white">
                 {filteredPortas.map(({ port, parent }) => (
                   <tr
                     key={port.chave_porta}
-                    onClick={() => setSelectedNode(parent)}
+                    onClick={() => openNodeModal(parent)}
                     className="hover:bg-red-50/40 cursor-pointer transition-colors"
                   >
                     <td className="px-3 py-2.5 whitespace-nowrap">
@@ -1205,6 +1435,17 @@ export function MonitorRxView() {
                         </Badge>
                       )}
                     </td>
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
+                      <Badge
+                        variant={getTratamentoBadgeVariant(
+                          parent.acompanhamento?.status_tratamento
+                        )}
+                        size="sm"
+                        className="whitespace-nowrap text-[10px]"
+                      >
+                        {parent.acompanhamento?.status_tratamento || 'Sem Tratamento'}
+                      </Badge>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1213,7 +1454,7 @@ export function MonitorRxView() {
         )}
       </div>
 
-      {/* Modal de Detalhes do Node & Correlações */}
+      {/* Modal de Detalhes do Node & Acompanhamento */}
       <Modal
         isOpen={Boolean(selectedNode)}
         onClose={() => setSelectedNode(null)}
@@ -1227,6 +1468,152 @@ export function MonitorRxView() {
       >
         {selectedNode && (
           <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
+            {/* Seção de Acompanhamento: Alteração de Status e Campo de Observação */}
+            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#E2231A]" />
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gray-800">
+                    Acompanhamento e Tratamento do Evento
+                  </h4>
+                </div>
+                <Badge
+                  variant={getTratamentoBadgeVariant(
+                    selectedNode.acompanhamento?.status_tratamento
+                  )}
+                  size="sm"
+                >
+                  Atual: {selectedNode.acompanhamento?.status_tratamento || 'Sem Tratamento'}
+                </Badge>
+              </div>
+
+              {/* Alteração do Status */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                  Status do Tratamento
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {MONITOR_RX_TRATAMENTO_STATUSES.map((st) => {
+                    const active = editStatus === st;
+                    const activeStyles =
+                      st === 'Tratado'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : st === 'Em Tratamento'
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-amber-600 text-white border-amber-600 shadow-xs';
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setEditStatus(st)}
+                        className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold border transition-colors ${
+                          active
+                            ? activeStyles
+                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                        }`}
+                      >
+                        {st === 'Tratado' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        ) : st === 'Em Tratamento' ? (
+                          <Clock3 className="w-3.5 h-3.5" />
+                        ) : (
+                          <CircleDashed className="w-3.5 h-3.5" />
+                        )}
+                        {st}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Campo de Observação */}
+              <div>
+                <label
+                  htmlFor="monitor-rx-observacao"
+                  className="block text-xs font-semibold text-gray-700 mb-1.5"
+                >
+                  Observação Operacional
+                </label>
+                <textarea
+                  id="monitor-rx-observacao"
+                  rows={3}
+                  value={editObservacao}
+                  onChange={(e) => setEditObservacao(e.target.value)}
+                  placeholder="Registre o andamento da tratativa, equipe de campo acionada, diagnóstico óptico, previsão ou justificativa..."
+                  className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 placeholder-gray-400 focus:border-[#E2231A] focus:outline-none focus:ring-1 focus:ring-[#E2231A]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="text-[11px] text-gray-500">
+                  {selectedNode.acompanhamento?.atualizado_em ? (
+                    <>
+                      Última atualização por{' '}
+                      <strong className="text-gray-700">
+                        {selectedNode.acompanhamento.atualizado_por_nome || 'Operador'}
+                      </strong>{' '}
+                      em {formatSyncTime(selectedNode.acompanhamento.atualizado_em)}
+                    </>
+                  ) : (
+                    'Nenhuma tratativa registrada para este node ainda.'
+                  )}
+                </div>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={handleSaveAcompanhamento}
+                  isLoading={savingTracking}
+                  leftIcon={<Save className="w-3.5 h-3.5" />}
+                >
+                  Salvar Acompanhamento
+                </Button>
+              </div>
+
+              {/* Histórico de tratativas registradas */}
+              {selectedNode.acompanhamento?.historico &&
+                selectedNode.acompanhamento.historico.length > 0 && (
+                  <div className="pt-3 border-t border-slate-200">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-2">
+                      <History className="w-3.5 h-3.5" />
+                      Histórico de Tratamento ({selectedNode.acompanhamento.historico.length})
+                    </div>
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                      {selectedNode.acompanhamento.historico.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="p-2 rounded bg-white border border-gray-200 text-[11px] space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <div className="flex items-center gap-1.5">
+                              <Badge
+                                variant={getTratamentoBadgeVariant(entry.status_tratamento)}
+                                size="sm"
+                                className="text-[10px]"
+                              >
+                                {entry.status_tratamento}
+                              </Badge>
+                              <span className="font-semibold text-gray-800">
+                                {entry.atualizado_por_nome}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-gray-400">
+                              {formatSyncTime(entry.atualizado_em)}
+                            </span>
+                          </div>
+                          {entry.observacao && (
+                            <p className="text-gray-700 whitespace-pre-wrap">
+                              {entry.observacao}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+            </div>
+
             {/* Ação rápida para Portal COP */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-gray-50 border border-gray-200">
               <div className="text-xs text-gray-600">
