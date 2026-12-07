@@ -20,26 +20,74 @@ import { getAcompanhamentosMap } from '@/lib/monitor-rx-tracking';
 
 export const dynamic = 'force-dynamic';
 
-const HEADEND_SUPABASE_URL =
-  process.env.HEADEND_SUPABASE_URL || 'https://zsvcsznookfmckajtluh.supabase.co';
-const HEADEND_SUPABASE_KEY =
-  process.env.HEADEND_SUPABASE_KEY ||
+const DEFAULT_HEADEND_SUPABASE_URL = 'https://zsvcsznookfmckajtluh.supabase.co';
+const DEFAULT_HEADEND_SUPABASE_KEY =
   'sb_publishable_WN_EsS2X7cn9vVfHQc6r-A_JrzaOK10';
+const DEPRECATED_HEADEND_HOSTS = ['xtobkeseyhslxbcphdmf.supabase.co'];
+
+function getHeadendSupabaseConfig(): { url: string; key: string } {
+  const envUrl = (process.env.HEADEND_SUPABASE_URL || '').trim();
+  const envKey = (process.env.HEADEND_SUPABASE_KEY || '').trim();
+
+  if (
+    !envUrl ||
+    DEPRECATED_HEADEND_HOSTS.some((host) => envUrl.toLowerCase().includes(host))
+  ) {
+    return {
+      url: DEFAULT_HEADEND_SUPABASE_URL,
+      key: DEFAULT_HEADEND_SUPABASE_KEY,
+    };
+  }
+
+  return {
+    url: envUrl.replace(/\/$/, ''),
+    key: envKey || DEFAULT_HEADEND_SUPABASE_KEY,
+  };
+}
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  attempts = 3
+): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
+        return res;
+      }
+      lastError = new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      lastError = err;
+    }
+    if (attempt < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, attempt * 350));
+    }
+  }
+  const causeMsg =
+    (lastError as any)?.cause?.code ||
+    (lastError as any)?.cause?.message ||
+    (lastError as any)?.message ||
+    'fetch failed';
+  throw new Error(`Falha de conexão com Supabase Headend: ${causeMsg}`);
+}
 
 async function fetchAllPaginated<T>(
   tablePathWithQuery: string,
   pageSize = 1000
 ): Promise<T[]> {
+  const { url: baseUrl, key: apiKey } = getHeadendSupabaseConfig();
   const headers: Record<string, string> = {
-    apikey: HEADEND_SUPABASE_KEY,
-    Authorization: `Bearer ${HEADEND_SUPABASE_KEY}`,
+    apikey: apiKey,
+    Authorization: `Bearer ${apiKey}`,
     Prefer: 'count=exact',
   };
 
   const sep = tablePathWithQuery.includes('?') ? '&' : '?';
-  const firstUrl = `${HEADEND_SUPABASE_URL}/rest/v1/${tablePathWithQuery}${sep}limit=${pageSize}&offset=0`;
+  const firstUrl = `${baseUrl}/rest/v1/${tablePathWithQuery}${sep}limit=${pageSize}&offset=0`;
 
-  const firstRes = await fetch(firstUrl, { headers, cache: 'no-store' });
+  const firstRes = await fetchWithRetry(firstUrl, { headers, cache: 'no-store' });
   if (!firstRes.ok) {
     throw new Error(`Falha ao consultar ${tablePathWithQuery}: HTTP ${firstRes.status}`);
   }
@@ -53,26 +101,34 @@ async function fetchAllPaginated<T>(
     return firstData;
   }
 
-  const pageRequests: Promise<T[]>[] = [];
+  const offsets: number[] = [];
   for (let offset = pageSize; offset < totalCount; offset += pageSize) {
-    const pageUrl = `${HEADEND_SUPABASE_URL}/rest/v1/${tablePathWithQuery}${sep}limit=${pageSize}&offset=${offset}`;
-    pageRequests.push(
-      fetch(pageUrl, {
-        headers: {
-          apikey: HEADEND_SUPABASE_KEY,
-          Authorization: `Bearer ${HEADEND_SUPABASE_KEY}`,
-        },
-        cache: 'no-store',
-      }).then(async (r) => {
+    offsets.push(offset);
+  }
+
+  const restPages: T[][] = [];
+  const concurrency = 4;
+  for (let i = 0; i < offsets.length; i += concurrency) {
+    const batch = offsets.slice(i, i + concurrency);
+    const batchResults = await Promise.all(
+      batch.map(async (offset) => {
+        const pageUrl = `${baseUrl}/rest/v1/${tablePathWithQuery}${sep}limit=${pageSize}&offset=${offset}`;
+        const r = await fetchWithRetry(pageUrl, {
+          headers: {
+            apikey: apiKey,
+            Authorization: `Bearer ${apiKey}`,
+          },
+          cache: 'no-store',
+        });
         if (!r.ok) {
           throw new Error(`Falha na página offset=${offset}: HTTP ${r.status}`);
         }
         return (await r.json()) as T[];
       })
     );
+    restPages.push(...batchResults);
   }
 
-  const restPages = await Promise.all(pageRequests);
   return [firstData, ...restPages].flat();
 }
 
