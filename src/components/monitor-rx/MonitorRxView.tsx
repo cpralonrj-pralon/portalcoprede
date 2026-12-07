@@ -8,8 +8,11 @@ import {
   HeadendRxPort,
   MonitorRxTratamentoStatus,
   MonitorRxAcompanhamento,
+  RxDemandaAtivaRef,
   MONITOR_RX_TRATAMENTO_STATUSES,
 } from '@/lib/monitor-rx';
+import { Profile } from '@/types/database';
+import { EncaminharFibraModal } from '@/components/rx-demandas/EncaminharFibraModal';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -41,6 +44,7 @@ import {
   MessageSquare,
   Save,
   History,
+  Send,
 } from 'lucide-react';
 
 type ViewMode = 'nodes' | 'portas';
@@ -91,7 +95,14 @@ function getTratamentoBadgeVariant(
   return 'warning';
 }
 
-export function MonitorRxView() {
+interface MonitorRxViewProps {
+  profile: Profile;
+}
+
+export function MonitorRxView({ profile }: MonitorRxViewProps) {
+  const canForwardFibra =
+    profile.perfil === 'analista' || profile.perfil === 'administrador';
+
   const [data, setData] = useState<MonitorRxResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -115,9 +126,30 @@ export function MonitorRxView() {
 
   // Modal de detalhes e formulário de acompanhamento
   const [selectedNode, setSelectedNode] = useState<MonitorRxNodeItem | null>(null);
+  const [encaminharNode, setEncaminharNode] = useState<MonitorRxNodeItem | null>(null);
   const [editStatus, setEditStatus] = useState<MonitorRxTratamentoStatus>('Sem Tratamento');
   const [editObservacao, setEditObservacao] = useState<string>('');
   const [savingTracking, setSavingTracking] = useState<boolean>(false);
+
+  const handleDemandaRxCreated = useCallback(
+    (baseNode: string, demandaAtiva: RxDemandaAtivaRef) => {
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          nodes: prev.nodes.map((n) =>
+            n.baseNode === baseNode ? { ...n, demandaRxAtiva: demandaAtiva } : n
+          ),
+        };
+      });
+      setSelectedNode((prev) =>
+        prev && prev.baseNode === baseNode
+          ? { ...prev, demandaRxAtiva: demandaAtiva }
+          : prev
+      );
+    },
+    []
+  );
 
   const openNodeModal = useCallback((node: MonitorRxNodeItem) => {
     setSelectedNode(node);
@@ -1316,6 +1348,16 @@ export function MonitorRxView() {
                           )}
                         </div>
 
+                        {node.demandaRxAtiva && (
+                          <span
+                            className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-blue-700"
+                            title={`Demanda RX ativa: ${node.demandaRxAtiva.protocolo} (${node.demandaRxAtiva.status_fluxo})`}
+                          >
+                            <Send className="w-2.5 h-2.5 shrink-0" />
+                            {node.demandaRxAtiva.protocolo}
+                          </span>
+                        )}
+
                         {node.copSolicitacoes.length > 0 ? (
                           <div className="flex flex-col gap-0.5">
                             {node.copSolicitacoes.slice(0, 1).map((sol) => (
@@ -1614,6 +1656,53 @@ export function MonitorRxView() {
                 )}
             </div>
 
+            {/* Encaminhamento para Análise de Fibra (Gestão de Tratativas RX) */}
+            <div className="p-3.5 rounded-lg bg-red-50/60 border border-red-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-gray-700 space-y-1">
+                <div className="font-bold text-[#101828] uppercase tracking-wide text-[11px] flex items-center gap-1.5">
+                  <Send className="w-3.5 h-3.5 text-[#E2231A]" />
+                  Tratativa de Fibra (Análise Regional RX)
+                </div>
+                {selectedNode.demandaRxAtiva ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="info" size="sm" className="font-mono font-bold">
+                      {selectedNode.demandaRxAtiva.protocolo}
+                    </Badge>
+                    <Badge variant="neutral" size="sm">
+                      {selectedNode.demandaRxAtiva.status_fluxo}
+                    </Badge>
+                    {selectedNode.demandaRxAtiva.resultado_diagnostico !== 'Pendente' && (
+                      <Badge variant="warning" size="sm">
+                        {selectedNode.demandaRxAtiva.resultado_diagnostico}
+                      </Badge>
+                    )}
+                    <span className="text-[11px] text-gray-600">
+                      Regional <strong>{selectedNode.demandaRxAtiva.regional_codigo}</strong>
+                      {selectedNode.demandaRxAtiva.solicitante_responsavel_nome
+                        ? ` • Resp.: ${selectedNode.demandaRxAtiva.solicitante_responsavel_nome}`
+                        : ' • Aguardando atribuição'}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-gray-600">
+                    Encaminhe este alarme RX para a fila do Solicitante da regional/cidade verificar possível problema de fibra.
+                  </p>
+                )}
+              </div>
+
+              {!selectedNode.demandaRxAtiva && canForwardFibra && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setEncaminharNode(selectedNode)}
+                  leftIcon={<Send className="w-3.5 h-3.5" />}
+                >
+                  ENCAMINHAR PARA ANÁLISE DE FIBRA
+                </Button>
+              )}
+            </div>
+
             {/* Ação rápida para Portal COP */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-gray-50 border border-gray-200">
               <div className="text-xs text-gray-600">
@@ -1782,6 +1871,20 @@ export function MonitorRxView() {
           </div>
         )}
       </Modal>
+
+      {/* Modal de Encaminhamento para Análise de Fibra */}
+      <EncaminharFibraModal
+        isOpen={Boolean(encaminharNode)}
+        onClose={() => setEncaminharNode(null)}
+        node={encaminharNode}
+        profile={profile}
+        regionais={data?.regionais || []}
+        onSuccess={(demandaAtiva) => {
+          if (encaminharNode) {
+            handleDemandaRxCreated(encaminharNode.baseNode, demandaAtiva);
+          }
+        }}
+      />
     </div>
   );
 }

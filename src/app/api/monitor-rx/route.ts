@@ -7,6 +7,8 @@ import {
   MonitorRxAcompanhamento,
   MonitorRxNodeItem,
   MonitorRxResponse,
+  RxDemandaAtivaRef,
+  RxRegionalRef,
   SgoIncidente,
   SyncStatusItem,
   createDefaultAcompanhamento,
@@ -19,10 +21,10 @@ import { getAcompanhamentosMap } from '@/lib/monitor-rx-tracking';
 export const dynamic = 'force-dynamic';
 
 const HEADEND_SUPABASE_URL =
-  process.env.HEADEND_SUPABASE_URL || 'https://xtobkeseyhslxbcphdmf.supabase.co';
+  process.env.HEADEND_SUPABASE_URL || 'https://zsvcsznookfmckajtluh.supabase.co';
 const HEADEND_SUPABASE_KEY =
   process.env.HEADEND_SUPABASE_KEY ||
-  'sb_publishable_qE6faXqcgEMYXQPuTWUBDA_bpKpZ49u';
+  'sb_publishable_WN_EsS2X7cn9vVfHQc6r-A_JrzaOK10';
 
 async function fetchAllPaginated<T>(
   tablePathWithQuery: string,
@@ -87,8 +89,16 @@ export async function GET() {
       return NextResponse.json({ error: 'Não autenticado.' }, { status: 401 });
     }
 
-    // Buscar em paralelo: Portas RX do Headend, Incidentes SGO, Status Sync, Solicitações e Acompanhamentos do Portal COP
-    const [rxRaw, sgoRaw, syncStatus, copSolicitacoesRaw, acompanhamentosMap] = await Promise.all([
+    // Buscar em paralelo: Portas RX do Headend, Incidentes SGO, Status Sync, Solicitações, Acompanhamentos, Demandas RX ativas e Regionais
+    const [
+      rxRaw,
+      sgoRaw,
+      syncStatus,
+      copSolicitacoesRaw,
+      acompanhamentosMap,
+      rxDemandasAtivasMap,
+      regionaisList,
+    ] = await Promise.all([
       fetchAllPaginated<Omit<HeadendRxPort, 'delta_potencia'>>(
         'headend_tx_rx?select=chave_porta,id,cod_operadora,estado,grupo,sigla,cidade,data_coleta,cluster,sigla_grafana,cmts,tipo,node,porta,potencia,media_potencia,status,status_potencia,obs,status_receptores,updated_at&tipo=eq.RX&order=chave_porta.asc',
         1000
@@ -118,6 +128,55 @@ export async function GET() {
           return await getAcompanhamentosMap(admin);
         } catch {
           return new Map<string, MonitorRxAcompanhamento>();
+        }
+      })(),
+      (async (): Promise<Map<string, RxDemandaAtivaRef>> => {
+        const map = new Map<string, RxDemandaAtivaRef>();
+        try {
+          const admin = createAdminClient();
+          const { data } = await admin
+            .from('rx_demandas')
+            .select(
+              'id, protocolo, node, status_fluxo, resultado_diagnostico, status_pendencia_fibra, regional_codigo, encaminhado_em, solicitante_responsavel:profiles!solicitante_responsavel_id(nome_completo)'
+            )
+            .not('status_fluxo', 'in', '("Resolvida","Encerrada","Cancelada")')
+            .order('encaminhado_em', { ascending: false })
+            .limit(500);
+
+          if (Array.isArray(data)) {
+            for (const row of data as any[]) {
+              const key = normalizeBaseNode(row.node);
+              if (!key || map.has(key)) continue;
+              map.set(key, {
+                id: row.id,
+                protocolo: row.protocolo,
+                node: row.node,
+                status_fluxo: row.status_fluxo,
+                resultado_diagnostico: row.resultado_diagnostico,
+                status_pendencia_fibra: row.status_pendencia_fibra,
+                regional_codigo: row.regional_codigo,
+                encaminhado_em: row.encaminhado_em,
+                solicitante_responsavel_nome:
+                  row.solicitante_responsavel?.nome_completo || null,
+              });
+            }
+          }
+        } catch {
+          // Tabela rx_demandas ainda não criada; segue normalmente sem erro
+        }
+        return map;
+      })(),
+      (async (): Promise<RxRegionalRef[]> => {
+        try {
+          const admin = createAdminClient();
+          const { data } = await admin
+            .from('rx_regionais')
+            .select('id, codigo, nome, ufs, grupos_headend')
+            .eq('ativo', true)
+            .order('codigo');
+          return (data as RxRegionalRef[]) || [];
+        } catch {
+          return [];
         }
       })(),
     ]);
@@ -300,6 +359,7 @@ export async function GET() {
         copSolicitacoes,
         acompanhamento:
           acompanhamentosMap.get(baseNode) || createDefaultAcompanhamento(baseNode),
+        demandaRxAtiva: rxDemandasAtivasMap.get(baseNode) || null,
       });
     }
 
@@ -331,6 +391,7 @@ export async function GET() {
     const payload: MonitorRxResponse = {
       generatedAt: new Date().toISOString(),
       syncStatus,
+      regionais: regionaisList,
       summary: {
         totalPortasRxAnalisadas: rxRaw.length,
         totalNodes100Off: nodes100Off.length,

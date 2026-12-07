@@ -5,8 +5,7 @@ import { MonitorRxView } from '@/components/monitor-rx/MonitorRxView';
 export const dynamic = 'force-dynamic';
 
 export default async function MonitorRxPage() {
-  // Garante autenticação e perfil ativo
-  await getCurrentProfile();
+  const profile = await getCurrentProfile();
 
-  return <MonitorRxView />;
+  return <MonitorRxView profile={profile} />;
 }

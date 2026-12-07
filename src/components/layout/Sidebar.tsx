@@ -10,6 +10,8 @@ import {
   PlusCircle,
   FileText,
   Radio,
+  Inbox,
+  ClipboardCheck,
   BarChart3,
   Bell,
   Settings,
@@ -67,6 +69,18 @@ export function Sidebar({ profile, mobileOpen, onCloseMobile }: SidebarProps) {
       href: '/portal/monitor-rx',
       icon: Radio,
       roles: ['solicitante', 'analista', 'administrador'],
+    },
+    {
+      label: 'Fila RX (Solicitante)',
+      href: '/portal/solicitante/fila',
+      icon: Inbox,
+      roles: ['solicitante', 'analista', 'administrador'],
+    },
+    {
+      label: 'Tratativas RX (COP)',
+      href: '/portal/tratativas-rx',
+      icon: ClipboardCheck,
+      roles: ['analista', 'administrador'],
     },
     {
       label: 'Relatórios',

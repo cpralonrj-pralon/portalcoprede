@@ -8,6 +8,7 @@ import {
   AlertOctagon,
   Clock,
   ShieldCheck,
+  MapPin,
 } from 'lucide-react';
 
 export default async function AdminLayout({
@@ -15,7 +16,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const profile = await requireAdmin();
+  await requireAdmin();
 
   const tabs = [
     { label: 'Usuários', href: '/portal/administracao/usuarios', icon: Users },
@@ -23,6 +24,7 @@ export default async function AdminLayout({
     { label: 'Rotas', href: '/portal/administracao/rotas', icon: GitBranch },
     { label: 'Problemas', href: '/portal/administracao/problemas', icon: AlertOctagon },
     { label: 'SLA', href: '/portal/administracao/sla', icon: Clock },
+    { label: 'Escopos RX / WhatsApp', href: '/portal/administracao/rx-escopos', icon: MapPin },
     { label: 'Auditoria', href: '/portal/administracao/auditoria', icon: ShieldCheck },
   ];
 
@@ -31,7 +33,7 @@ export default async function AdminLayout({
       <div className="pb-2 border-b border-gray-200">
         <h1 className="text-2xl font-bold text-[#101828]">Módulo de Administração</h1>
         <p className="text-xs text-[#667085]">
-          Controle de usuários, aprovação de acessos, cadastro de cidades, rotas, problemas e SLA
+          Controle de usuários, aprovação de acessos, cadastro de cidades, rotas, problemas, escopos RX e SLA
         </p>
 
         {/* Tab links */}

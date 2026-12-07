@@ -79,6 +79,26 @@ export interface CopSolicitacaoRef {
   created_at: string;
 }
 
+export interface RxDemandaAtivaRef {
+  id: string;
+  protocolo: string;
+  node: string;
+  status_fluxo: string;
+  resultado_diagnostico: string;
+  status_pendencia_fibra: string;
+  regional_codigo: string;
+  encaminhado_em: string;
+  solicitante_responsavel_nome?: string | null;
+}
+
+export interface RxRegionalRef {
+  id: string;
+  codigo: string;
+  nome: string;
+  ufs: string[];
+  grupos_headend: string[];
+}
+
 export interface MonitorRxNodeItem {
   baseNode: string;
   estado: string;
@@ -100,6 +120,7 @@ export interface MonitorRxNodeItem {
   matchType: 'EXATO' | 'BASE' | 'SEM_SGO';
   copSolicitacoes: CopSolicitacaoRef[];
   acompanhamento: MonitorRxAcompanhamento;
+  demandaRxAtiva?: RxDemandaAtivaRef | null;
 }
 
 export interface SyncStatusItem {
@@ -114,6 +135,7 @@ export interface SyncStatusItem {
 export interface MonitorRxResponse {
   generatedAt: string;
   syncStatus: SyncStatusItem[];
+  regionais?: RxRegionalRef[];
   summary: {
     totalPortasRxAnalisadas: number;
     totalNodes100Off: number;
