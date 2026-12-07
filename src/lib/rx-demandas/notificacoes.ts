@@ -65,13 +65,13 @@ export function formatNovaDemandaWhatsappMessage(params: {
     `Regional: ${params.regional}`,
     `Incidente SGO: ${sgoDisplay}`,
     '',
-    'Status: Aguardando análise de fibra',
+    'Status: Aguardando análise de HUB/HEADEND',
     '',
     `Encaminhado por: ${params.encaminhadoPor}`,
     `Data/Hora: ${dataHoraDisplay}`,
     '',
     'Ação necessária:',
-    params.motivo?.trim() || 'Verificar possível problema de fibra.',
+    params.motivo?.trim() || 'Verificar possível problema de HUB/HEADEND.',
     '',
     'Comandos disponíveis:',
     '',
@@ -102,11 +102,11 @@ export function formatEventoDemandaWhatsappMessage(params: {
     DEMANDA_ASSUMIDA: 'DEMANDA RX ASSUMIDA',
     DIAGNOSTICO_REGISTRADO: 'DIAGNÓSTICO TÉCNICO REGISTRADO',
     DIAGNOSTICO_DEVOLVIDO: 'DIAGNÓSTICO DEVOLVIDO AO COP',
-    FIBRA_CONFIRMADA: '⚠️ PROBLEMA DE FIBRA CONFIRMADO',
-    FIBRA_DESCARTADA: '✅ PROBLEMA DE FIBRA DESCARTADO',
+    FIBRA_CONFIRMADA: '⚠️ PROBLEMA DE HUB/HEADEND CONFIRMADO',
+    FIBRA_DESCARTADA: '✅ PROBLEMA DE HUB/HEADEND DESCARTADO',
     ANALISE_INCONCLUSIVA: 'ℹ️ ANÁLISE INCONCLUSIVA',
-    PENDENCIA_ATUALIZADA: 'ATUALIZAÇÃO DE PENDÊNCIA DE FIBRA',
-    PENDENCIA_RESOLVIDA: '✅ PENDÊNCIA DE FIBRA RESOLVIDA',
+    PENDENCIA_ATUALIZADA: 'ATUALIZAÇÃO DE PENDÊNCIA DE HUB/HEADEND',
+    PENDENCIA_RESOLVIDA: '✅ PENDÊNCIA DE HUB/HEADEND RESOLVIDA',
     DEMANDA_ENCERRADA: 'DEMANDA RX ENCERRADA',
     DEMANDA_CANCELADA: 'DEMANDA RX CANCELADA',
   };
@@ -124,10 +124,16 @@ export function formatEventoDemandaWhatsappMessage(params: {
   ];
 
   if (params.resultadoDiagnostico && params.resultadoDiagnostico !== 'Pendente') {
-    lines.push(`Diagnóstico: ${params.resultadoDiagnostico}`);
+    const diagLabel =
+      params.resultadoDiagnostico === 'Fibra Confirmada'
+        ? 'HUB/HEADEND Confirmado'
+        : params.resultadoDiagnostico === 'Fibra Descartada'
+          ? 'HUB/HEADEND Descartado'
+          : params.resultadoDiagnostico;
+    lines.push(`Diagnóstico: ${diagLabel}`);
   }
   if (params.statusPendencia && params.statusPendencia !== 'Sem Pendência') {
-    lines.push(`Pendência de Fibra: ${params.statusPendencia}`);
+    lines.push(`Pendência de HUB/HEADEND: ${params.statusPendencia}`);
   }
   if (params.previsaoNormalizacao) {
     lines.push(`Previsão Normalização: ${formatBrDateTime(params.previsaoNormalizacao)}`);

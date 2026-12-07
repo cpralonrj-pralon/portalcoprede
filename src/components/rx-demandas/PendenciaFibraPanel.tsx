@@ -56,7 +56,7 @@ export function PendenciaFibraPanel({
       if (!res.ok) {
         throw new Error(json.error || 'Erro ao atualizar pendência.');
       }
-      toast.success(`Pendência de fibra atualizada para "${statusPendencia}".`);
+      toast.success(`Pendência de HUB/HEADEND atualizada para "${statusPendencia}".`);
       setObservacao('');
       await onSuccess();
     } catch (err: any) {
@@ -74,7 +74,7 @@ export function PendenciaFibraPanel({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-red-900">
           <Wrench className="w-4 h-4 text-[#E2231A]" />
-          Acompanhamento da Pendência de Fibra
+          Acompanhamento da Pendência de HUB/HEADEND
         </div>
         <span className="text-[11px] text-red-700 font-medium">
           Atual: {demanda.status_pendencia_fibra}
@@ -119,7 +119,7 @@ export function PendenciaFibraPanel({
 
       <div>
         <label className="block text-xs font-semibold text-gray-700 mb-1">
-          Atualização do Tratamento de Fibra <span className="text-[#E2231A]">*</span>
+          Atualização do Tratamento de HUB/HEADEND <span className="text-[#E2231A]">*</span>
         </label>
         <textarea
           rows={2}

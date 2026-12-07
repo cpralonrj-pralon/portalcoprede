@@ -11,10 +11,10 @@ import {
   RxRegionalRef,
   SgoIncidente,
   SyncStatusItem,
-  createDefaultAcompanhamento,
   extractSgoNodeTokens,
   isSegurancaPublica,
   normalizeBaseNode,
+  resolveAcompanhamentoComReincidencia,
 } from '@/lib/monitor-rx';
 import { getAcompanhamentosMap } from '@/lib/monitor-rx-tracking';
 
@@ -413,8 +413,11 @@ export async function GET() {
         sgoTickets,
         matchType,
         copSolicitacoes,
-        acompanhamento:
-          acompanhamentosMap.get(baseNode) || createDefaultAcompanhamento(baseNode),
+        acompanhamento: resolveAcompanhamentoComReincidencia(
+          baseNode,
+          acompanhamentosMap.get(baseNode),
+          sgoTickets
+        ),
         demandaRxAtiva: rxDemandasAtivasMap.get(baseNode) || null,
       });
     }

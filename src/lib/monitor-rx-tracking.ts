@@ -51,6 +51,11 @@ export async function getAcompanhamentosMap(
       const atualizadoPorNome = String(
         detalhes.atualizado_por_nome || 'Usuário COP Rede'
       );
+      const sgoIds = Array.isArray(detalhes.sgo_ids)
+        ? detalhes.sgo_ids
+            .map((v) => String(v || '').trim().toUpperCase())
+            .filter(Boolean)
+        : undefined;
 
       const entry: MonitorRxHistoricoEntry = {
         id: String(row.id),
@@ -59,6 +64,7 @@ export async function getAcompanhamentosMap(
         atualizado_por_id: row.usuario_id || null,
         atualizado_por_nome: atualizadoPorNome,
         atualizado_em: String(row.created_at),
+        sgo_ids: sgoIds,
       };
 
       if (!result.has(baseNode)) {
@@ -70,6 +76,7 @@ export async function getAcompanhamentosMap(
           atualizado_por_id: row.usuario_id || null,
           atualizado_por_nome: atualizadoPorNome,
           atualizado_em: String(row.created_at),
+          sgo_ids: sgoIds,
           historico: [entry],
         });
       } else {
@@ -134,6 +141,7 @@ export interface SaveAcompanhamentoInput {
   baseNode: string;
   statusTratamento: MonitorRxTratamentoStatus;
   observacao: string;
+  sgoIds?: string[];
   userId: string;
   userName: string;
   userEmail: string;
@@ -145,6 +153,15 @@ export async function saveAcompanhamento(
 ): Promise<MonitorRxAcompanhamento> {
   const baseNode = input.baseNode.trim().toUpperCase();
   const observacao = input.observacao.trim();
+  const sgoIds = Array.isArray(input.sgoIds)
+    ? Array.from(
+        new Set(
+          input.sgoIds
+            .map((id) => String(id || '').trim().toUpperCase())
+            .filter(Boolean)
+        )
+      )
+    : [];
   const nowIso = new Date().toISOString();
 
   // 1. Gravar no histórico permanente (logs_auditoria)
@@ -155,6 +172,7 @@ export async function saveAcompanhamento(
       base_node: baseNode,
       status_tratamento: input.statusTratamento,
       observacao,
+      sgo_ids: sgoIds,
       atualizado_por_nome: input.userName,
       atualizado_por_email: input.userEmail,
     },

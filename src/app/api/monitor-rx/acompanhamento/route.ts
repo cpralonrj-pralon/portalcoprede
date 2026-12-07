@@ -27,6 +27,11 @@ export async function POST(request: Request) {
       .toUpperCase();
     const statusTratamento = String(body.status_tratamento || '').trim();
     const observacao = String(body.observacao || '');
+    const sgoIds = Array.isArray(body.sgo_ids)
+      ? body.sgo_ids
+          .map((id: unknown) => String(id || '').trim().toUpperCase())
+          .filter(Boolean)
+      : [];
 
     if (!baseNode || baseNode.length < 2) {
       return NextResponse.json(
@@ -73,6 +78,7 @@ export async function POST(request: Request) {
       baseNode,
       statusTratamento: statusTratamento as MonitorRxTratamentoStatus,
       observacao,
+      sgoIds,
       userId: user.id,
       userName,
       userEmail,

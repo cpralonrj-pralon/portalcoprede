@@ -51,6 +51,19 @@ export function getDiagnosticoBadgeVariant(
   }
 }
 
+export function formatDiagnosticoLabel(
+  resultado: RxResultadoDiagnostico | string | null | undefined
+): string {
+  switch (resultado) {
+    case 'Fibra Confirmada':
+      return 'HUB/HEADEND Confirmado';
+    case 'Fibra Descartada':
+      return 'HUB/HEADEND Descartado';
+    default:
+      return resultado || 'Pendente';
+  }
+}
+
 export function getPendenciaBadgeVariant(
   status: RxStatusPendenciaFibra | string | null | undefined
 ): BadgeVariant {

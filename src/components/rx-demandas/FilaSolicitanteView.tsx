@@ -8,6 +8,7 @@ import {
   RxRegional,
 } from '@/types/rx-demandas';
 import {
+  formatDiagnosticoLabel,
   formatElapsedWaitTime,
   formatRxDateTime,
   getDiagnosticoBadgeVariant,
@@ -227,7 +228,7 @@ export function FilaSolicitanteView({
           <div className="flex items-center gap-2">
             <Inbox className="w-6 h-6 text-[#E2231A]" />
             <h1 className="text-2xl font-bold text-[#101828]">
-              Fila Operacional RX — Análise de Fibra
+              Fila Operacional RX — Análise de HUB/HEADEND
             </h1>
           </div>
           <p className="text-xs text-[#667085] mt-1">
@@ -327,7 +328,7 @@ export function FilaSolicitanteView({
         >
           <div className="text-[11px] font-semibold uppercase text-red-700 flex items-center gap-1">
             <Wrench className="w-3.5 h-3.5" />
-            Pendências Fibra
+            Pendências HUB/HEADEND
           </div>
           <div className="text-2xl font-bold text-red-700 mt-1">{kpis.pendencias}</div>
         </button>
@@ -549,7 +550,7 @@ export function FilaSolicitanteView({
                         size="sm"
                         className="whitespace-nowrap text-[10px]"
                       >
-                        {d.resultado_diagnostico}
+                        {formatDiagnosticoLabel(d.resultado_diagnostico)}
                       </Badge>
                     </td>
 

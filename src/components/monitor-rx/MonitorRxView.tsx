@@ -13,6 +13,7 @@ import {
 } from '@/lib/monitor-rx';
 import { Profile } from '@/types/database';
 import { EncaminharFibraModal } from '@/components/rx-demandas/EncaminharFibraModal';
+import { formatDiagnosticoLabel } from '@/components/rx-demandas/rx-badges';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -168,6 +169,7 @@ export function MonitorRxView({ profile }: MonitorRxViewProps) {
           base_node: selectedNode.baseNode,
           status_tratamento: editStatus,
           observacao: editObservacao,
+          sgo_ids: selectedNode.sgoTickets.map((t) => t.id),
         }),
       });
       const json = await res.json();
@@ -1330,7 +1332,7 @@ export function MonitorRxView({ profile }: MonitorRxViewProps) {
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <Badge
                             variant={getTratamentoBadgeVariant(statusTrat)}
                             size="sm"
@@ -1338,6 +1340,17 @@ export function MonitorRxView({ profile }: MonitorRxViewProps) {
                           >
                             {statusTrat}
                           </Badge>
+                          {node.acompanhamento?.reincidente && (
+                            <span
+                              title={
+                                node.acompanhamento.reincidente_motivo ||
+                                'Node reincidente: nova ocorrência após tratativa anterior.'
+                              }
+                              className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[9px] font-bold uppercase tracking-wide whitespace-nowrap"
+                            >
+                              Reincidente
+                            </span>
+                          )}
                           {obsTrat && (
                             <span
                               title={`Obs.: ${obsTrat}`}
@@ -1529,6 +1542,16 @@ export function MonitorRxView({ profile }: MonitorRxViewProps) {
                 </Badge>
               </div>
 
+              {selectedNode.acompanhamento?.reincidente && (
+                <div className="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                  <strong className="uppercase tracking-wide">Ocorrência Reincidente:</strong>{' '}
+                  {selectedNode.acompanhamento.reincidente_motivo ||
+                    'Este node voltou a alarmar após tratativa anterior.'}{' '}
+                  O status foi reiniciado automaticamente para <strong>Sem Tratamento</strong>{' '}
+                  (histórico anterior preservado abaixo).
+                </div>
+              )}
+
               {/* Alteração do Status */}
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">
@@ -1656,12 +1679,12 @@ export function MonitorRxView({ profile }: MonitorRxViewProps) {
                 )}
             </div>
 
-            {/* Encaminhamento para Análise de Fibra (Gestão de Tratativas RX) */}
+            {/* Encaminhamento para Análise de HUB/HEADEND (Gestão de Tratativas RX) */}
             <div className="p-3.5 rounded-lg bg-red-50/60 border border-red-200 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-gray-700 space-y-1">
                 <div className="font-bold text-[#101828] uppercase tracking-wide text-[11px] flex items-center gap-1.5">
                   <Send className="w-3.5 h-3.5 text-[#E2231A]" />
-                  Tratativa de Fibra (Análise Regional RX)
+                  Tratativa de HUB/HEADEND (Análise Regional RX)
                 </div>
                 {selectedNode.demandaRxAtiva ? (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1673,7 +1696,7 @@ export function MonitorRxView({ profile }: MonitorRxViewProps) {
                     </Badge>
                     {selectedNode.demandaRxAtiva.resultado_diagnostico !== 'Pendente' && (
                       <Badge variant="warning" size="sm">
-                        {selectedNode.demandaRxAtiva.resultado_diagnostico}
+                        {formatDiagnosticoLabel(selectedNode.demandaRxAtiva.resultado_diagnostico)}
                       </Badge>
                     )}
                     <span className="text-[11px] text-gray-600">
@@ -1685,7 +1708,7 @@ export function MonitorRxView({ profile }: MonitorRxViewProps) {
                   </div>
                 ) : (
                   <p className="text-[11px] text-gray-600">
-                    Encaminhe este alarme RX para a fila do Solicitante da regional/cidade verificar possível problema de fibra.
+                    Encaminhe este alarme RX para a fila do Solicitante da regional/cidade verificar possível problema de HUB/HEADEND.
                   </p>
                 )}
               </div>
@@ -1698,7 +1721,7 @@ export function MonitorRxView({ profile }: MonitorRxViewProps) {
                   onClick={() => setEncaminharNode(selectedNode)}
                   leftIcon={<Send className="w-3.5 h-3.5" />}
                 >
-                  ENCAMINHAR PARA ANÁLISE DE FIBRA
+                  ENCAMINHAR PARA ANÁLISE DE HUB/HEADEND
                 </Button>
               )}
             </div>

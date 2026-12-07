@@ -392,3 +392,72 @@ test('12. Parser de comandos do Bot WhatsApp e escolhas de diagnóstico/pendênc
   assert.strictEqual(parsePendenciaChoice('1'), 'Em Tratamento de Campo');
   assert.strictEqual(parsePendenciaChoice('2'), 'Aguardando Validação COP');
 });
+
+import {
+  parseSgoInicioToMs,
+  resolveAcompanhamentoComReincidencia,
+} from '../src/lib/monitor-rx';
+
+test('13. Monitor RX reinicia status para Sem Tratamento em casos reincidentes preservando histórico', () => {
+  const historicoAnterior = [
+    {
+      id: 'log-1',
+      status_tratamento: 'Tratado' as const,
+      observacao: 'TEC DIEGO NO HUB BOTAFOGO',
+      atualizado_por_id: 'u1',
+      atualizado_por_nome: 'Thiago Ribeiro',
+      atualizado_em: '2026-12-04T16:17:31.498Z',
+    },
+  ];
+  const savedTratado = {
+    base_node: 'RCPI',
+    status_tratamento: 'Tratado' as const,
+    observacao: 'TEC DIEGO NO HUB BOTAFOGO',
+    atualizado_por_id: 'u1',
+    atualizado_por_nome: 'Thiago Ribeiro',
+    atualizado_em: '2026-12-04T16:17:31.498Z',
+    historico: historicoAnterior,
+  };
+
+  // Caso real RCPI: novo SGO aberto em 07/12 às 15:56 BRT (> 04/12)
+  assert.ok(parseSgoInicioToMs('2026-12-07 15:56:10') !== null);
+  const reincidenteSgo = resolveAcompanhamentoComReincidencia(
+    'RCPI',
+    savedTratado,
+    [{ id: 'INM00002581889', inicio: '2026-12-07 15:56:10' }],
+    Date.parse('2026-12-07T19:15:00Z')
+  );
+  assert.strictEqual(reincidenteSgo.status_tratamento, 'Sem Tratamento');
+  assert.strictEqual(reincidenteSgo.reincidente, true);
+  assert.strictEqual(reincidenteSgo.historico.length, 1);
+  assert.strictEqual(reincidenteSgo.observacao, '');
+
+  // Mesmo incidente SGO (aberto ANTES de ser marcado Tratado) deve continuar Tratado
+  const mesmoIncidente = resolveAcompanhamentoComReincidencia(
+    'RCPI',
+    savedTratado,
+    [{ id: 'INM00002560000', inicio: '2026-12-04 12:00:00' }],
+    Date.parse('2026-12-04T17:00:00Z')
+  );
+  assert.strictEqual(mesmoIncidente.status_tratamento, 'Tratado');
+  assert.ok(!mesmoIncidente.reincidente);
+
+  // Node proativo (sem SGO) tratado há < 12h continua Tratado; após >= 12h reinicia como reincidente
+  const proativoRecente = resolveAcompanhamentoComReincidencia(
+    'RCPI',
+    savedTratado,
+    [],
+    Date.parse('2026-12-04T18:00:00Z')
+  );
+  assert.strictEqual(proativoRecente.status_tratamento, 'Tratado');
+
+  const proativoAntigo = resolveAcompanhamentoComReincidencia(
+    'RCPI',
+    savedTratado,
+    [],
+    Date.parse('2026-12-07T19:15:00Z')
+  );
+  assert.strictEqual(proativoAntigo.status_tratamento, 'Sem Tratamento');
+  assert.strictEqual(proativoAntigo.reincidente, true);
+  assert.strictEqual(proativoAntigo.historico.length, 1);
+});

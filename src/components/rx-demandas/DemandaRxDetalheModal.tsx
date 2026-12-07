@@ -7,6 +7,7 @@ import {
   RxDemandaHistorico,
 } from '@/types/rx-demandas';
 import {
+  formatDiagnosticoLabel,
   formatElapsedWaitTime,
   formatRxDateTime,
   getDiagnosticoBadgeVariant,
@@ -222,12 +223,12 @@ export function DemandaRxDetalheModal({
                   variant={getDiagnosticoBadgeVariant(demanda.resultado_diagnostico)}
                   size="sm"
                 >
-                  {demanda.resultado_diagnostico}
+                  {formatDiagnosticoLabel(demanda.resultado_diagnostico)}
                 </Badge>
               </div>
               <div>
                 <span className="text-[10px] uppercase text-gray-400 block">
-                  Pendência Fibra
+                  Pendência HUB/HEADEND
                 </span>
                 <Badge
                   variant={getPendenciaBadgeVariant(demanda.status_pendencia_fibra)}

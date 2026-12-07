@@ -361,7 +361,7 @@ export async function processIncomingWhatsAppWebhook(
         '• `Assumir LAGBCA` — Assume a demanda do Node',
         '• `Status LAGBCA` — Consulta status e detalhes do Node',
         '• `Analisar LAGBCA` — Registra diagnóstico técnico',
-        '• `Atualizar LAGBCA <texto>` — Atualiza pendência de fibra',
+        '• `Atualizar LAGBCA <texto>` — Atualiza pendência de HUB/HEADEND',
         '• `Pendentes` — Lista demandas pendentes da sua regional',
         '• `Cancelar` — Encerra a conversa atual',
         '',
@@ -425,7 +425,7 @@ export async function processIncomingWhatsAppWebhook(
         `Incidente SGO: ${d.incidente_sgo || 'Proativo (Sem SGO)'}`,
         `Status Fluxo: ${d.status_fluxo}`,
         `Diagnóstico: ${d.resultado_diagnostico}`,
-        `Pendência Fibra: ${d.status_pendencia_fibra}`,
+        `Pendência HUB/HEADEND: ${d.status_pendencia_fibra}`,
         `Responsável: ${d.solicitante_responsavel?.nome_completo || 'Aguardando atribuição'}`,
         `Encaminhada em: ${formatBrDateTime(d.encaminhado_em)}`,
         d.diagnostico_tecnico ? `\nÚltimo diagnóstico: ${d.diagnostico_tecnico}` : '',
@@ -472,8 +472,8 @@ export async function processIncomingWhatsAppWebhook(
           '',
           `Qual o resultado da análise para *${demanda.protocolo}* (Node ${demanda.node})?`,
           '',
-          '1 - Problema de fibra confirmado',
-          '2 - Problema de fibra descartado',
+          '1 - Problema de HUB/HEADEND confirmado',
+          '2 - Problema de HUB/HEADEND descartado',
           '3 - Análise inconclusiva',
         ].join('\n');
       } else {
@@ -489,8 +489,8 @@ export async function processIncomingWhatsAppWebhook(
         reply = [
           `Qual o resultado da análise para *${demanda.protocolo}* (Node ${demanda.node})?`,
           '',
-          '1 - Problema de fibra confirmado',
-          '2 - Problema de fibra descartado',
+          '1 - Problema de HUB/HEADEND confirmado',
+          '2 - Problema de HUB/HEADEND descartado',
           '3 - Análise inconclusiva',
         ].join('\n');
       }
@@ -514,7 +514,7 @@ export async function processIncomingWhatsAppWebhook(
           }
         );
         reply = [
-          '✅ Pendência de fibra atualizada com sucesso.',
+          '✅ Pendência de HUB/HEADEND atualizada com sucesso.',
           '',
           `Protocolo: ${updated.protocolo}`,
           `Status Pendência: ${updated.status_pendencia_fibra}`,
@@ -546,8 +546,8 @@ export async function processIncomingWhatsAppWebhook(
         if (!escolha) {
           reply = [
             `Não entendi sua opção para *${existingCtx.protocolo}*. Responda apenas com:`,
-            '1 - Problema de fibra confirmado',
-            '2 - Problema de fibra descartado',
+            '1 - Problema de HUB/HEADEND confirmado',
+            '2 - Problema de HUB/HEADEND descartado',
             '3 - Análise inconclusiva',
             '(ou envie "Cancelar")',
           ].join('\n');
@@ -592,7 +592,7 @@ export async function processIncomingWhatsAppWebhook(
               '✅ Diagnóstico registrado com sucesso.',
               '',
               `Protocolo: ${updated.protocolo}`,
-              'Problema de fibra confirmado.',
+              'Problema de HUB/HEADEND confirmado.',
               '',
               'O diagnóstico foi devolvido ao COP Rede.',
               'A pendência permanece em acompanhamento com o Solicitante.',
@@ -602,7 +602,7 @@ export async function processIncomingWhatsAppWebhook(
               '✅ Diagnóstico registrado com sucesso.',
               '',
               `Protocolo: ${updated.protocolo}`,
-              'Problema de fibra descartado.',
+              'Problema de HUB/HEADEND descartado.',
               '',
               'O diagnóstico foi devolvido ao COP Rede para prosseguimento.',
             ].join('\n');
@@ -658,7 +658,7 @@ export async function processIncomingWhatsAppWebhook(
           );
           await clearContext(admin, incoming.groupJid, incoming.participantJid);
           reply = [
-            '✅ Pendência de fibra atualizada com sucesso.',
+            '✅ Pendência de HUB/HEADEND atualizada com sucesso.',
             '',
             `Protocolo: ${updated.protocolo}`,
             `Status Pendência: ${updated.status_pendencia_fibra}`,

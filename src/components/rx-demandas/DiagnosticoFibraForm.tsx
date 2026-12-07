@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { RxDemanda, RxResultadoDiagnostico } from '@/types/rx-demandas';
+import { formatDiagnosticoLabel } from '@/components/rx-demandas/rx-badges';
 import { Button } from '@/components/ui/Button';
 import { toast } from 'sonner';
 import {
@@ -76,8 +77,8 @@ export function DiagnosticoFibraForm({
 
       toast.success(
         resultado === 'Fibra Confirmada'
-          ? `Diagnóstico "${resultado}" devolvido ao COP! Pendência de fibra aberta em acompanhamento.`
-          : `Diagnóstico "${resultado}" registrado e devolvido ao COP Rede!`,
+          ? `Diagnóstico "${formatDiagnosticoLabel(resultado)}" devolvido ao COP! Pendência de HUB/HEADEND aberta em acompanhamento.`
+          : `Diagnóstico "${formatDiagnosticoLabel(resultado)}" registrado e devolvido ao COP Rede!`,
         { duration: 5000 }
       );
 
@@ -125,14 +126,14 @@ export function DiagnosticoFibraForm({
         >
           <div className="flex items-center gap-1.5 font-bold">
             <AlertOctagon className="w-4 h-4 shrink-0" />
-            1. Fibra Confirmada
+            1. HUB/HEADEND Confirmado
           </div>
           <div
             className={`text-[10px] mt-1 ${
               resultado === 'Fibra Confirmada' ? 'text-red-100' : 'text-gray-500'
             }`}
           >
-            Devolve ao COP e abre pendência de fibra em acompanhamento.
+            Devolve ao COP e abre pendência de HUB/HEADEND em acompanhamento.
           </div>
         </button>
 
@@ -147,7 +148,7 @@ export function DiagnosticoFibraForm({
         >
           <div className="flex items-center gap-1.5 font-bold">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            2. Fibra Descartada
+            2. HUB/HEADEND Descartado
           </div>
           <div
             className={`text-[10px] mt-1 ${

@@ -70,7 +70,7 @@ export function EncaminharFibraModal({
     setPrioridade(hasSlaPerdido ? 'Crítica' : 'Alta');
 
     setMotivo(
-      `Suspeita de rompimento/falha óptica na fibra do node ${node.baseNode} (${node.portasOfflineCritico}/${node.totalPortasRx} portas RX 100% OFF, receptor CRÍTICO).`
+      `Suspeita de falha em HUB/HEADEND no node ${node.baseNode} (${node.portasOfflineCritico}/${node.totalPortasRx} portas RX 100% OFF, receptor CRÍTICO).`
     );
     setObservacao(node.acompanhamento?.observacao || '');
     setDataHoraPreview(
@@ -169,7 +169,7 @@ export function EncaminharFibraModal({
 
       const d = json.demanda;
       toast.success(
-        `Demanda ${d.protocolo} encaminhada para análise de fibra (Regional ${d.regional_codigo})!`,
+        `Demanda ${d.protocolo} encaminhada para análise de HUB/HEADEND (Regional ${d.regional_codigo})!`,
         { duration: 6000 }
       );
 
@@ -187,7 +187,7 @@ export function EncaminharFibraModal({
 
       onClose();
     } catch (err: any) {
-      toast.error(err.message || 'Falha ao encaminhar para análise de fibra.');
+      toast.error(err.message || 'Falha ao encaminhar para análise de HUB/HEADEND.');
     } finally {
       setSubmitting(false);
     }
@@ -197,7 +197,7 @@ export function EncaminharFibraModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Encaminhar Alarme RX para Análise de Fibra"
+      title="Encaminhar Alarme RX para Análise de HUB/HEADEND"
       description="Gera protocolo RX único, envia para a fila regional do Solicitante e registra evento de notificação WhatsApp."
       maxWidth="xl"
     >
@@ -328,7 +328,7 @@ export function EncaminharFibraModal({
             required
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
-            placeholder="Descreva o motivo técnico para solicitação de análise de fibra..."
+            placeholder="Descreva o motivo técnico para solicitação de análise de HUB/HEADEND..."
             className="w-full rounded-md border border-gray-300 px-3 py-2 text-xs text-gray-900 focus:border-[#E2231A] focus:outline-none focus:ring-1 focus:ring-[#E2231A]"
           />
         </div>

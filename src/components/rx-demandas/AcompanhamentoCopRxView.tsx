@@ -9,6 +9,7 @@ import {
   RxRegional,
 } from '@/types/rx-demandas';
 import {
+  formatDiagnosticoLabel,
   formatElapsedWaitTime,
   formatRxDateTime,
   getDiagnosticoBadgeVariant,
@@ -215,7 +216,7 @@ export function AcompanhamentoCopRxView({
       'Data Encaminhamento',
       'Status Fluxo',
       'Diagnóstico Recebido',
-      'Pendência Fibra',
+      'Pendência HUB/HEADEND',
       'Diagnóstico Técnico',
       'Última Atualização',
     ];
@@ -267,8 +268,8 @@ export function AcompanhamentoCopRxView({
     { key: 'aguardando', label: 'Aguardando Análise', value: kpis.aguardando, accent: 'text-amber-700' },
     { key: 'em_analise', label: 'Em Análise', value: kpis.emAnalise, accent: 'text-blue-700' },
     { key: 'diagnosticos', label: 'Diagnósticos Rec.', value: kpis.diagnosticos, accent: 'text-indigo-700' },
-    { key: 'fibra_confirmada', label: 'Fibra Confirmada', value: kpis.fibraConfirmada, accent: 'text-red-700' },
-    { key: 'fibra_descartada', label: 'Fibra Descartada', value: kpis.fibraDescartada, accent: 'text-emerald-700' },
+    { key: 'fibra_confirmada', label: 'HUB/HEADEND Conf.', value: kpis.fibraConfirmada, accent: 'text-red-700' },
+    { key: 'fibra_descartada', label: 'HUB/HEADEND Desc.', value: kpis.fibraDescartada, accent: 'text-emerald-700' },
     { key: 'pendencias_abertas', label: 'Pendências Abertas', value: kpis.pendenciasAbertas, accent: 'text-orange-700' },
     { key: 'pendencias_resolvidas', label: 'Pend. Resolvidas', value: kpis.pendenciasResolvidas, accent: 'text-green-700' },
   ];
@@ -289,7 +290,7 @@ export function AcompanhamentoCopRxView({
             </h1>
           </div>
           <p className="text-xs text-[#667085] mt-1">
-            Controle centralizado das demandas RX encaminhadas para análise de fibra, diagnósticos devolvidos e pendências de campo.
+            Controle centralizado das demandas RX encaminhadas para análise de HUB/HEADEND, diagnósticos devolvidos e pendências de campo.
           </p>
         </div>
 
@@ -389,7 +390,7 @@ export function AcompanhamentoCopRxView({
             <option value="">Diagnóstico: Todos</option>
             {RX_RESULTADOS_DIAGNOSTICO_LIST.map((r) => (
               <option key={r} value={r}>
-                {r}
+                {formatDiagnosticoLabel(r)}
               </option>
             ))}
           </select>
@@ -399,7 +400,7 @@ export function AcompanhamentoCopRxView({
             onChange={(e) => setPendFilter(e.target.value)}
             className="w-full px-2.5 py-1.5 text-xs border border-gray-300 rounded-md bg-white"
           >
-            <option value="">Pendência Fibra: Todas</option>
+            <option value="">Pendência HUB/HEADEND: Todas</option>
             {RX_STATUS_PENDENCIA_LIST.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -454,7 +455,7 @@ export function AcompanhamentoCopRxView({
                   <th className="px-2.5 py-2.5 text-left">Encaminhado / Espera</th>
                   <th className="px-2.5 py-2.5 text-left">Status Atual</th>
                   <th className="px-2.5 py-2.5 text-left">Diagnóstico</th>
-                  <th className="px-2.5 py-2.5 text-left">Pendência Fibra</th>
+                  <th className="px-2.5 py-2.5 text-left">Pendência HUB/HEADEND</th>
                   <th className="px-2.5 py-2.5 text-left">Últ. Atualização</th>
                   <th className="px-2.5 py-2.5 text-center w-12">Ver</th>
                 </tr>
@@ -531,7 +532,7 @@ export function AcompanhamentoCopRxView({
                         size="sm"
                         className="whitespace-nowrap text-[10px]"
                       >
-                        {d.resultado_diagnostico}
+                        {formatDiagnosticoLabel(d.resultado_diagnostico)}
                       </Badge>
                     </td>
 
