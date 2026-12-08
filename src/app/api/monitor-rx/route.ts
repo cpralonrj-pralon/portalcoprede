@@ -16,7 +16,10 @@ import {
   normalizeBaseNode,
   resolveAcompanhamentoComReincidencia,
 } from '@/lib/monitor-rx';
-import { getAcompanhamentosMap } from '@/lib/monitor-rx-tracking';
+import {
+  getAcompanhamentosMap,
+  recordExitedMonitoredNodes,
+} from '@/lib/monitor-rx-tracking';
 
 export const dynamic = 'force-dynamic';
 
@@ -420,6 +423,18 @@ export async function GET() {
         ),
         demandaRxAtiva: rxDemandasAtivasMap.get(baseNode) || null,
       });
+    }
+
+    // Registrar saída da monitoração para nodes tratados que normalizaram (não estão mais 100% OFF + CRÍTICO)
+    // Só executa quando o feed RX retornou dados válidos para evitar falso registro em falha de coleta
+    if (rxRaw.length > 0 && acompanhamentosMap.size > 0) {
+      try {
+        const activeBaseNodes = new Set(nodes100Off.map((n) => n.baseNode));
+        const admin = createAdminClient();
+        await recordExitedMonitoredNodes(admin, activeBaseNodes, acompanhamentosMap);
+      } catch {
+        // Não bloqueia resposta do Monitor RX
+      }
     }
 
     // Ordenação prioritária: Com SGO primeiro -> Sem aviso de "sem coleta" -> Maior qtd portas -> Nome do Node

@@ -21,6 +21,7 @@ export interface MonitorRxAcompanhamento {
   atualizado_por_nome: string | null;
   atualizado_em: string | null;
   sgo_ids?: string[];
+  saiu_monitoracao_em?: string | null;
   reincidente?: boolean;
   reincidente_motivo?: string | null;
   historico: MonitorRxHistoricoEntry[];
@@ -205,7 +206,6 @@ export function extractSgoNodeTokens(rawNode: string | null | undefined): string
   return out;
 }
 
-const PROACTIVE_REINCIDENCE_WINDOW_MS = 12 * 60 * 60 * 1000; // 12 horas
 const CLOCK_SKEW_TOLERANCE_MS = 60 * 1000; // 1 minuto
 
 /**
@@ -248,15 +248,16 @@ export function parseSgoInicioToMs(inicio: string | null | undefined): number | 
 }
 
 /**
- * Avalia se um node com acompanhamento anterior entrou em nova ocorrência (reincidência).
- * Quando detectada reincidência, reinicia o status efetivo para "Sem Tratamento"
- * preservando integralmente o histórico de tratativas anteriores.
+ * Avalia se um node com acompanhamento anterior é reincidente:
+ * - SOMENTE quando o alerta saiu da monitoração e voltou a entrar (`saiu_monitoracao_em`),
+ *   OU quando abriu um novo incidente SGO distinto após a tratativa anterior.
+ * - Um alerta contínuo que permanece na monitoração NUNCA é reiniciado por tempo.
+ * Quando reincidente, reinicia o status efetivo para "Sem Tratamento" preservando o histórico.
  */
 export function resolveAcompanhamentoComReincidencia(
   baseNode: string,
   saved: MonitorRxAcompanhamento | undefined | null,
-  sgoTickets: Array<Pick<SgoIncidente, 'id' | 'inicio'>>,
-  nowMs: number = Date.now()
+  sgoTickets: Array<Pick<SgoIncidente, 'id' | 'inicio'>>
 ): MonitorRxAcompanhamento {
   if (!saved) {
     return createDefaultAcompanhamento(baseNode);
@@ -271,43 +272,52 @@ export function resolveAcompanhamentoComReincidencia(
     return saved;
   }
 
+  const prevSgoSet = new Set(
+    (Array.isArray(saved.sgo_ids) ? saved.sgo_ids : [])
+      .map((id) => String(id || '').trim().toUpperCase())
+      .filter(Boolean)
+  );
+
   let reincidenteMotivo: string | null = null;
 
-  // Regra 1: Novo incidente SGO aberto APÓS a última tratativa registrada
-  for (const ticket of sgoTickets) {
-    const inicioMs = parseSgoInicioToMs(ticket.inicio);
-    if (inicioMs !== null && inicioMs > savedAtMs + CLOCK_SKEW_TOLERANCE_MS) {
-      reincidenteMotivo = `Novo incidente SGO (${ticket.id}) aberto após tratativa anterior.`;
-      break;
+  // Regra 1: Alerta saiu da monitoração após a tratativa anterior e voltou a alarmar
+  if (saved.saiu_monitoracao_em) {
+    const saiuMs = Date.parse(saved.saiu_monitoracao_em);
+    if (!isNaN(saiuMs) && saiuMs >= savedAtMs - CLOCK_SKEW_TOLERANCE_MS) {
+      reincidenteMotivo =
+        'Alerta saiu da monitoração após tratativa anterior e voltou a alarmar.';
     }
   }
 
-  // Regra 2: Node marcado como "Tratado" vinculado a SGO(s) anterior(es) e agora com novo ID de SGO
+  // Regra 2: Novo incidente SGO aberto APÓS a última tratativa registrada
+  // (ignora tickets que já estavam explicitamente vinculados na tratativa salva)
+  if (!reincidenteMotivo) {
+    for (const ticket of sgoTickets) {
+      const ticketId = String(ticket.id || '').trim().toUpperCase();
+      if (ticketId && prevSgoSet.has(ticketId)) {
+        continue;
+      }
+      const inicioMs = parseSgoInicioToMs(ticket.inicio);
+      if (inicioMs !== null && inicioMs > savedAtMs + CLOCK_SKEW_TOLERANCE_MS) {
+        reincidenteMotivo = `Novo incidente SGO (${ticket.id}) aberto após tratativa anterior.`;
+        break;
+      }
+    }
+  }
+
+  // Regra 3: Node marcado como "Tratado" vinculado a SGO(s) anterior(es) e agora com novo ID de SGO
   if (
     !reincidenteMotivo &&
     saved.status_tratamento === 'Tratado' &&
-    Array.isArray(saved.sgo_ids) &&
-    saved.sgo_ids.length > 0 &&
+    prevSgoSet.size > 0 &&
     sgoTickets.length > 0
   ) {
-    const prevSet = new Set(saved.sgo_ids.map((id) => id.trim().toUpperCase()));
     const novoTicket = sgoTickets.find(
-      (t) => !prevSet.has(String(t.id || '').trim().toUpperCase())
+      (t) => !prevSgoSet.has(String(t.id || '').trim().toUpperCase())
     );
     if (novoTicket) {
       reincidenteMotivo = `Novo incidente SGO (${novoTicket.id}) diferente da ocorrência tratada anteriormente.`;
     }
-  }
-
-  // Regra 3: Node proativo (sem SGO) marcado como "Tratado" há mais de 12h que voltou a alarmar
-  if (
-    !reincidenteMotivo &&
-    saved.status_tratamento === 'Tratado' &&
-    sgoTickets.length === 0 &&
-    nowMs - savedAtMs >= PROACTIVE_REINCIDENCE_WINDOW_MS
-  ) {
-    reincidenteMotivo =
-      'Nova ocorrência proativa detectada após encerramento de tratativa anterior.';
   }
 
   if (!reincidenteMotivo) {
@@ -322,6 +332,7 @@ export function resolveAcompanhamentoComReincidencia(
     atualizado_por_nome: null,
     atualizado_em: null,
     sgo_ids: [],
+    saiu_monitoracao_em: saved.saiu_monitoracao_em || null,
     reincidente: true,
     reincidente_motivo: reincidenteMotivo,
     historico: saved.historico || [],

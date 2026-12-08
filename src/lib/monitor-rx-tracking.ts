@@ -8,6 +8,39 @@ import {
 } from '@/lib/monitor-rx';
 
 const AUDITORIA_ACAO = 'MONITOR_RX_ACOMPANHAMENTO';
+const AUDITORIA_SAIDA_ACAO = 'MONITOR_RX_SAIDA';
+
+/**
+ * Converte o timestamp de `logs_auditoria` para UTC real (ISO).
+ * A coluna `logs_auditoria.created_at` possui DEFAULT `timezone('America/Sao_Paulo', now())`
+ * em uma coluna TIMESTAMPTZ, o que desloca registros legados em -3h (gravando horário BRT com +00:00).
+ * Novos registros gravam `detalhes.atualizado_em_utc` + `created_at` explícito em UTC.
+ */
+function resolveAuditTimestampUtc(
+  createdAt: string,
+  detalhes: Record<string, unknown>
+): string {
+  const explicitUtc =
+    typeof detalhes.atualizado_em_utc === 'string'
+      ? detalhes.atualizado_em_utc.trim()
+      : '';
+  if (explicitUtc && !isNaN(Date.parse(explicitUtc))) {
+    return explicitUtc;
+  }
+
+  // Registro legado gravado pelo DEFAULT do Postgres: interpreta a parede de hora como -03:00 (BRT)
+  const raw = String(createdAt || '').trim();
+  const match = raw.match(
+    /^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2}:\d{2}(?:\.\d+)?)(?:\+00:00|Z)$/
+  );
+  if (match) {
+    const correctedMs = Date.parse(`${match[1]}T${match[2]}-03:00`);
+    if (!isNaN(correctedMs)) {
+      return new Date(correctedMs).toISOString();
+    }
+  }
+  return raw;
+}
 
 function isValidStatus(value: unknown): value is MonitorRxTratamentoStatus {
   return (
@@ -26,21 +59,43 @@ export async function getAcompanhamentosMap(
 ): Promise<Map<string, MonitorRxAcompanhamento>> {
   const result = new Map<string, MonitorRxAcompanhamento>();
 
-  // 1. Carregar histórico completo registrado em logs_auditoria (ordenado do mais recente para o mais antigo)
+  // 1. Carregar histórico de acompanhamentos e saídas da monitoração (ordenado do mais recente para o mais antigo)
   const { data: auditRows, error: auditError } = await admin
     .from('logs_auditoria')
-    .select('id, usuario_id, detalhes, created_at')
-    .eq('acao', AUDITORIA_ACAO)
+    .select('id, usuario_id, acao, detalhes, created_at')
+    .in('acao', [AUDITORIA_ACAO, AUDITORIA_SAIDA_ACAO])
     .order('created_at', { ascending: false })
-    .limit(2000);
+    .limit(3000);
+
+  const latestExitByNode = new Map<string, string>();
 
   if (!auditError && Array.isArray(auditRows)) {
-    for (const row of auditRows) {
-      const detalhes = (row.detalhes || {}) as Record<string, unknown>;
+    // Normalizar timestamps reais em UTC e ordenar do mais recente para o mais antigo
+    const normalizedRows = auditRows
+      .map((row) => {
+        const detalhes = (row.detalhes || {}) as Record<string, unknown>;
+        const tsUtc = resolveAuditTimestampUtc(String(row.created_at), detalhes);
+        return { row, detalhes, tsUtc, tsMs: Date.parse(tsUtc) || 0 };
+      })
+      .sort((a, b) => b.tsMs - a.tsMs);
+
+    for (const { row, detalhes, tsUtc } of normalizedRows) {
       const baseNode = String(detalhes.base_node || '')
         .trim()
         .toUpperCase();
       if (!baseNode) continue;
+
+      if (row.acao === AUDITORIA_SAIDA_ACAO) {
+        // Registra saída mais recente (somente se ainda não houve acompanhamento mais novo para este node)
+        if (!result.has(baseNode) && !latestExitByNode.has(baseNode)) {
+          const exitIso =
+            typeof detalhes.saiu_em_utc === 'string' && detalhes.saiu_em_utc
+              ? detalhes.saiu_em_utc
+              : tsUtc;
+          latestExitByNode.set(baseNode, exitIso);
+        }
+        continue;
+      }
 
       const statusTratamento: MonitorRxTratamentoStatus = isValidStatus(
         detalhes.status_tratamento
@@ -57,13 +112,15 @@ export async function getAcompanhamentosMap(
             .filter(Boolean)
         : undefined;
 
+      const atualizadoEmUtc = tsUtc;
+
       const entry: MonitorRxHistoricoEntry = {
         id: String(row.id),
         status_tratamento: statusTratamento,
         observacao,
         atualizado_por_id: row.usuario_id || null,
         atualizado_por_nome: atualizadoPorNome,
-        atualizado_em: String(row.created_at),
+        atualizado_em: atualizadoEmUtc,
         sgo_ids: sgoIds,
       };
 
@@ -75,8 +132,9 @@ export async function getAcompanhamentosMap(
           observacao,
           atualizado_por_id: row.usuario_id || null,
           atualizado_por_nome: atualizadoPorNome,
-          atualizado_em: String(row.created_at),
+          atualizado_em: atualizadoEmUtc,
           sgo_ids: sgoIds,
+          saiu_monitoracao_em: latestExitByNode.get(baseNode) || null,
           historico: [entry],
         });
       } else {
@@ -137,6 +195,58 @@ export async function getAcompanhamentosMap(
   return result;
 }
 
+/**
+ * Registra em `logs_auditoria` quando um node que estava com acompanhamento ativo
+ * (`Tratado` ou `Em Tratamento`) saiu da monitoração (não está mais 100% OFF + CRÍTICO).
+ * Assim, somente quando esse alerta retornar futuramente à monitoração será marcado como reincidente.
+ */
+export async function recordExitedMonitoredNodes(
+  admin: SupabaseClient,
+  activeBaseNodes: Set<string>,
+  acompanhamentosMap: Map<string, MonitorRxAcompanhamento>
+): Promise<number> {
+  const exitedRows: Array<{
+    usuario_id: null;
+    acao: string;
+    created_at: string;
+    detalhes: Record<string, unknown>;
+  }> = [];
+
+  const nowIso = new Date().toISOString();
+
+  for (const [baseNode, acomp] of Array.from(acompanhamentosMap.entries())) {
+    if (acomp.status_tratamento === 'Sem Tratamento') continue;
+    if (acomp.saiu_monitoracao_em) continue; // Saída já registrada para esta tratativa
+    if (activeBaseNodes.has(baseNode)) continue; // Continua alarmado na monitoração
+
+    exitedRows.push({
+      usuario_id: null,
+      acao: AUDITORIA_SAIDA_ACAO,
+      created_at: nowIso,
+      detalhes: {
+        base_node: baseNode,
+        saiu_em_utc: nowIso,
+        atualizado_em_utc: nowIso,
+        status_anterior: acomp.status_tratamento,
+      },
+    });
+  }
+
+  if (exitedRows.length === 0) return 0;
+
+  try {
+    const { error } = await admin.from('logs_auditoria').insert(exitedRows);
+    if (error) {
+      console.error('[Monitor RX] Erro ao registrar saída de alertas:', error.message);
+      return 0;
+    }
+    return exitedRows.length;
+  } catch (err: any) {
+    console.error('[Monitor RX] Exceção ao registrar saída de alertas:', err?.message);
+    return 0;
+  }
+}
+
 export interface SaveAcompanhamentoInput {
   baseNode: string;
   statusTratamento: MonitorRxTratamentoStatus;
@@ -164,15 +274,17 @@ export async function saveAcompanhamento(
     : [];
   const nowIso = new Date().toISOString();
 
-  // 1. Gravar no histórico permanente (logs_auditoria)
+  // 1. Gravar no histórico permanente (logs_auditoria) com timestamp UTC explícito
   const { error: insertError } = await admin.from('logs_auditoria').insert({
     usuario_id: input.userId,
     acao: AUDITORIA_ACAO,
+    created_at: nowIso,
     detalhes: {
       base_node: baseNode,
       status_tratamento: input.statusTratamento,
       observacao,
       sgo_ids: sgoIds,
+      atualizado_em_utc: nowIso,
       atualizado_por_nome: input.userName,
       atualizado_por_email: input.userEmail,
     },

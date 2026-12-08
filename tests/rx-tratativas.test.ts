@@ -398,7 +398,7 @@ import {
   resolveAcompanhamentoComReincidencia,
 } from '../src/lib/monitor-rx';
 
-test('13. Monitor RX reinicia status para Sem Tratamento em casos reincidentes preservando histórico', () => {
+test('13. Monitor RX reinicia status para Sem Tratamento SOMENTE quando alerta sair e voltar ou abrir novo SGO', () => {
   const historicoAnterior = [
     {
       id: 'log-1',
@@ -406,7 +406,7 @@ test('13. Monitor RX reinicia status para Sem Tratamento em casos reincidentes p
       observacao: 'TEC DIEGO NO HUB BOTAFOGO',
       atualizado_por_id: 'u1',
       atualizado_por_nome: 'Thiago Ribeiro',
-      atualizado_em: '2026-12-04T16:17:31.498Z',
+      atualizado_em: '2026-12-04T19:17:31.498Z',
     },
   ];
   const savedTratado = {
@@ -415,7 +415,7 @@ test('13. Monitor RX reinicia status para Sem Tratamento em casos reincidentes p
     observacao: 'TEC DIEGO NO HUB BOTAFOGO',
     atualizado_por_id: 'u1',
     atualizado_por_nome: 'Thiago Ribeiro',
-    atualizado_em: '2026-12-04T16:17:31.498Z',
+    atualizado_em: '2026-12-04T19:17:31.498Z',
     historico: historicoAnterior,
   };
 
@@ -424,8 +424,7 @@ test('13. Monitor RX reinicia status para Sem Tratamento em casos reincidentes p
   const reincidenteSgo = resolveAcompanhamentoComReincidencia(
     'RCPI',
     savedTratado,
-    [{ id: 'INM00002581889', inicio: '2026-12-07 15:56:10' }],
-    Date.parse('2026-12-07T19:15:00Z')
+    [{ id: 'INM00002581889', inicio: '2026-12-07 15:56:10' }]
   );
   assert.strictEqual(reincidenteSgo.status_tratamento, 'Sem Tratamento');
   assert.strictEqual(reincidenteSgo.reincidente, true);
@@ -436,28 +435,45 @@ test('13. Monitor RX reinicia status para Sem Tratamento em casos reincidentes p
   const mesmoIncidente = resolveAcompanhamentoComReincidencia(
     'RCPI',
     savedTratado,
-    [{ id: 'INM00002560000', inicio: '2026-12-04 12:00:00' }],
-    Date.parse('2026-12-04T17:00:00Z')
+    [{ id: 'INM00002560000', inicio: '2026-12-04 12:00:00' }]
   );
   assert.strictEqual(mesmoIncidente.status_tratamento, 'Tratado');
   assert.ok(!mesmoIncidente.reincidente);
 
-  // Node proativo (sem SGO) tratado há < 12h continua Tratado; após >= 12h reinicia como reincidente
-  const proativoRecente = resolveAcompanhamentoComReincidencia(
+  // Alerta contínuo SEM sair da monitoração e SEM novo SGO NUNCA reseta por tempo
+  const continuoSemSair = resolveAcompanhamentoComReincidencia(
     'RCPI',
     savedTratado,
-    [],
-    Date.parse('2026-12-04T18:00:00Z')
+    []
   );
-  assert.strictEqual(proativoRecente.status_tratamento, 'Tratado');
+  assert.strictEqual(continuoSemSair.status_tratamento, 'Tratado');
+  assert.ok(!continuoSemSair.reincidente);
 
-  const proativoAntigo = resolveAcompanhamentoComReincidencia(
+  // Alerta que SAIU da monitoração (saiu_monitoracao_em) e voltou a entrar: reseta para Sem Tratamento + Reincidente
+  const saiuEVoltou = resolveAcompanhamentoComReincidencia(
     'RCPI',
-    savedTratado,
-    [],
-    Date.parse('2026-12-07T19:15:00Z')
+    {
+      ...savedTratado,
+      saiu_monitoracao_em: '2026-12-05T10:00:00.000Z',
+    },
+    []
   );
-  assert.strictEqual(proativoAntigo.status_tratamento, 'Sem Tratamento');
-  assert.strictEqual(proativoAntigo.reincidente, true);
-  assert.strictEqual(proativoAntigo.historico.length, 1);
+  assert.strictEqual(saiuEVoltou.status_tratamento, 'Sem Tratamento');
+  assert.strictEqual(saiuEVoltou.reincidente, true);
+  assert.strictEqual(saiuEVoltou.historico.length, 1);
+
+  // Mesmo SGO explicitamente vinculado em sgo_ids nunca deve resetar
+  const mesmoSgoVinculado = resolveAcompanhamentoComReincidencia(
+    'MH1C',
+    {
+      ...savedTratado,
+      base_node: 'MH1C',
+      status_tratamento: 'Em Tratamento',
+      atualizado_em: '2026-12-08T12:45:04.827Z',
+      sgo_ids: ['INM00002584888'],
+    },
+    [{ id: 'INM00002584888', inicio: '2026-12-08 08:30:00' }]
+  );
+  assert.strictEqual(mesmoSgoVinculado.status_tratamento, 'Em Tratamento');
+  assert.ok(!mesmoSgoVinculado.reincidente);
 });
